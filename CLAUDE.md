@@ -24,10 +24,11 @@ npm workspaces，TypeScript strict，ESM。
 
 - `packages/rules`：規則引擎。純函式、零執行期相依、不可碰 DOM 或 Node API，前後端共用。
 - `apps/web`：React + Vite，棋盤用 SVG。
+- `packages/ai`：自寫的 Alpha-Beta 引擎，前端在 Web Worker 執行。棋規以 `packages/rules` 為準，引擎自己的棋盤只求快。
 - `packages/protocol`：前後端共用的訊息型別與計時規則。輸入驗證在 `@xiangqi/protocol/validation`，只給伺服器用（zod 會觸發 CSP，不可進前端打包）。
 - `apps/server`：Node + Socket.io，直接執行 TypeScript，不需建置。`match.ts` 是純函式的對局狀態機，`roomService.ts` 持有房間與計時器，`server.ts` 只做連線與訊息轉接。
 - 資料庫：PostgreSQL，結構在 `apps/server/migrations`（檔名依序，已發布的檔案不可再改，每個敘述以行尾分號結束），啟動時自動套用。沒有 `DATABASE_URL` 時使用程序內的 PGlite，重啟即清空。積分只能由 `records.ts` 的 `recordMatch` 改變。
-- 單一程序架構：進行中的房間以記憶體為準，每次變更後寫入 Redis，重啟時還原。要跑多個實例前必須先改這一點。
+- 單一程序架構：進行中的房間以記憶體為準，每次變更後寫入 Redis，重啟時還原。部署時新舊程序以 `leadership.ts` 交接。要跑多個實例前必須先改這一點。
 
 ## 領域約定
 

@@ -26,6 +26,7 @@ export async function startHarness(options: Partial<ServerOptions> = {}) {
   return {
     url,
     clients,
+    server,
     records,
     async connect(token?: string): Promise<{ client: Client; token: string }> {
       const client: Client = io(url, { transports: ['websocket'], auth: { token }, reconnection: false, forceNew: true });

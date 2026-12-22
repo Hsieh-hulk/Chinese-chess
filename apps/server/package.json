@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/main.ts",
-    "start": "node src/main.ts"
+    "start": "node src/main.ts",
+    "review": "node src/reviewFlagged.ts"
   },
   "dependencies": {
+    "@xiangqi/ai": "^0.1.0",
     "@xiangqi/protocol": "^0.1.0",
     "@xiangqi/rules": "^0.1.0",
     "ioredis": "^5.11.1",

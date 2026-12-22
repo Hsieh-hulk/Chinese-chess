@@ -39,6 +39,11 @@ describe('configuration', () => {
     expect(loadConfig({})).toMatchObject({ port: 3001, redisUrl: undefined, trustedProxies: 0 });
   });
 
+  test('settings left empty count as not set', () => {
+    const empty = { GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', DATABASE_CA_CERT: '', PUBLIC_URL: '', DATABASE_URL: '' };
+    expect(loadConfig(empty)).toMatchObject({ google: null, databaseUrl: undefined, databaseCa: undefined });
+  });
+
   test('production refuses to start without a proper secret or Redis', () => {
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/SESSION_SECRET/);
     expect(() => loadConfig({ NODE_ENV: 'production', SESSION_SECRET: 'short' })).toThrow(/SESSION_SECRET/);

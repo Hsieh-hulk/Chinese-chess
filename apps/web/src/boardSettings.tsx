@@ -4,7 +4,8 @@ import { storage } from './storage.ts';
 const MUTED_KEY = 'xiangqi-muted';
 const CONFIRM_KEY = 'xiangqi-confirm-moves';
 
-function useStoredFlag(key: string): [boolean, () => void] {
+/** An on/off choice remembered on this device. */
+export function useStoredFlag(key: string): [boolean, () => void] {
   const [isOn, setIsOn] = useState(() => storage.read(key) === '1');
   const toggle = () => {
     storage.write(key, isOn ? null : '1');

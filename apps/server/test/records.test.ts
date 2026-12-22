@@ -21,6 +21,7 @@ function finished(change: Partial<FinishedMatch> = {}): FinishedMatch {
   return {
     id: randomUUID(), ranked: true, red: newPlayer('紅'), black: newPlayer('黑'),
     result: { winner: 'red', reason: 'checkmate' }, moves: Array(10).fill('h2e2'),
+    thinkTimes: Array(10).fill(1_000),
     startedAt: 1_000, endedAt: 61_000, ...change,
   };
 }
@@ -121,6 +122,14 @@ describe('Google accounts', () => {
     ]);
     expect(a).toEqual(b);
   });
+});
+
+test('machine-like play is flagged for review, on the right side only', async () => {
+  const steady = Array.from({ length: 80 }, (_, i) => (i % 2 === 0 ? 5_000 : [800, 9_000, 25_000, 3_000][(i >> 1) % 4]!));
+  const match = finished({ moves: Array(80).fill('h2e2'), thinkTimes: steady });
+  await records.recordMatch(match);
+  const [row] = await db.query('select red_flagged, black_flagged, think_ms from matches where id = $1', [match.id]);
+  expect(row).toMatchObject({ red_flagged: true, black_flagged: false, think_ms: steady });
 });
 
 describe('schema', () => {

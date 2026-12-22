@@ -177,6 +177,14 @@ describe('RoomService', () => {
     expect(record).not.toHaveBeenCalled();
   });
 
+  test('nothing is accepted once the server has begun to close', async () => {
+    const { service } = setup();
+    const code = startGame(service);
+    const closing = service.close();
+    expect(service.act(host, code, { type: 'move', move: 'h2e2', clientSeq: 1, ply: 0 }).ok).toBe(false);
+    await closing;
+  });
+
   test('a failing store does not interrupt play', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const store = { ...createMemoryStore(), save: () => Promise.reject(new Error('down')) };

@@ -46,7 +46,9 @@ export interface Config {
 
 /** Reads the settings from the environment; throws an error naming whatever is missing or wrong. */
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
-  const parsed = schema.safeParse(env);
+  // Hosting dashboards may pass a field that was left empty as an empty string.
+  const given = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ''));
+  const parsed = schema.safeParse(given);
   if (!parsed.success) throw new Error(`Invalid configuration:\n${z.prettifyError(parsed.error)}`);
   const { PORT, SESSION_SECRET, REDIS_URL, DATABASE_URL, TRUSTED_PROXIES } = parsed.data;
   const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_ISSUER, PUBLIC_URL } = parsed.data;

@@ -150,8 +150,8 @@ describe('resigning and offers', () => {
     const over = ok(match.resign(playing(), 'black', T0));
     const declined = ok(reply(ok(match.offer(over, 'red', 'rematch', T0)), 'black', false));
     expect(match.offer(declined, 'red', 'rematch', T0)).toEqual({ ok: false, error: 'rematch-declined' });
-    expect(match.snapshotFor(declined, 'red', T0).declined).toBe('rematch');
-    expect(match.snapshotFor(declined, 'black', T0).declined).toBeNull();
+    expect(match.snapshotFor(declined, 'red', 0, T0).declined).toBe('rematch');
+    expect(match.snapshotFor(declined, 'black', 0, T0).declined).toBeNull();
   });
 
   test('a rematch swaps the sides and starts afresh', () => {
@@ -169,6 +169,14 @@ describe('resigning and offers', () => {
     expect(match.move(over, 'red', { move: 'h2e2', clientSeq: 1, ply: 0 }, T0)).toEqual({ ok: false, error: 'not-playing' });
     expect(match.resign(over, 'red', T0)).toEqual({ ok: false, error: 'not-playing' });
   });
+});
+
+test('thinking times follow the moves, through undo and rematch', () => {
+  const one = ok(match.move(playing(), 'red', attempt(playing(), 'red', 'h2e2'), T0 + 8_000));
+  const two = ok(match.move(one, 'black', attempt(one, 'black', 'h9g7'), T0 + 11_000));
+  expect(two.thinkTimes).toEqual([8_000, 3_000]);
+  const undone = ok(reply(ok(match.offer(two, 'black', 'undo', T0 + 12_000)), 'red', true, T0 + 12_000));
+  expect(undone.thinkTimes).toEqual([8_000]);
 });
 
 describe('time passing', () => {
@@ -229,7 +237,7 @@ describe('saving', () => {
 });
 
 test('the snapshot shows a player nothing that identifies the opponent', () => {
-  const snapshot = match.snapshotFor(playing(), 'black', T0 + 3);
+  const snapshot = match.snapshotFor(playing(), 'black', 0, T0 + 3);
   expect(snapshot).toMatchObject({ code: '123456', you: 'black', moves: [], serverNow: T0 + 3, lastSeq: 0 });
   expect(JSON.stringify(snapshot)).not.toContain('"host"');
 });

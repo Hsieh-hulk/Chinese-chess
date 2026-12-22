@@ -1,0 +1,40 @@
+# Render blueprint. Secrets marked `sync: false` are entered in the Render dashboard.
+services:
+  - type: web
+    name: xiangqi
+    runtime: docker
+    # Free instances sleep when idle, which would cut off games in progress.
+    plan: starter
+    region: singapore
+    branch: main
+    # Live games are held in memory by one server, so this must stay at 1.
+    numInstances: 1
+    healthCheckPath: /healthz
+    envVars:
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: xiangqi-redis
+          property: connectionString
+      - key: TRUSTED_PROXIES
+        value: "1"
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_CA_CERT
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+
+  - type: keyvalue
+    name: xiangqi-redis
+    plan: starter
+    region: singapore
+    # Games must never be evicted to make room.
+    maxmemoryPolicy: noeviction
+    ipAllowList: []

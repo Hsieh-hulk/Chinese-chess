@@ -310,7 +310,7 @@ describe('room', () => {
       red: { name: 'a', rating: 1200, absentUntil: null }, black: { name: 'b', rating: 1234, absentUntil: null },
     };
     const room = await openRoom(snapshot({ ranked: true, players, moves: ['h2e2'] }));
-    expect(screen.getByText(/b.*1234/)).toBeTruthy();
+    expect(screen.getByText(/1234 分/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: '悔棋' })).toBeNull();
     act(() => room.announce(snapshot({
       ranked: true, players, moves: ['h2e2'], status: 'finished',

@@ -1,0 +1,162 @@
+import { phraseText, WATCHER_PHRASES, type WatcherPhrase, type WatchSnapshot } from '@xiangqi/protocol';
+import { createGame, opponentOf, type Game, type Side } from '@xiangqi/rules';
+import { useEffect, useState } from 'react';
+import { Board } from '../board/Board.tsx';
+import { SettingsButtons, useBoardSettings, useStoredFlag } from '../boardSettings.tsx';
+import { resultHeadline, resultReason, SIDE_NAMES } from '../labels.ts';
+import { MoveList } from '../MoveList.tsx';
+import type { Connection, RequestError } from '../online/connection.ts';
+import { errorMessage } from '../online/errors.ts';
+import { OnlinePlayer } from '../online/OnlinePlayer.tsx';
+import { RETRY_MS, TEMPORARY } from '../online/roomClient.ts';
+import { syncGame } from '../online/syncGame.ts';
+import { useMatchSounds, type PlayCue } from '../online/useMatchSounds.ts';
+import { useNow } from '../online/useNow.ts';
+import { usePhrases, type Heard } from '../online/usePhrases.ts';
+import { Link, navigate } from '../router.tsx';
+
+const BARRAGE_MS = 8_000;
+const BARRAGE_LANES = 4;
+const MAX_BARRAGE = 12;
+
+interface Watched {
+  readonly room: WatchSnapshot;
+  readonly game: Game;
+  readonly clockOffset: number;
+}
+
+function useWatchedRoom(connection: Connection, code: string) {
+  const [watched, setWatched] = useState<Watched | null>(null);
+  const [online, setOnline] = useState(true);
+  const [error, setError] = useState<RequestError | 'closed' | null>(null);
+
+  useEffect(() => {
+    let isOpen = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const receive = (room: WatchSnapshot) => {
+      if (room.code !== code) return;
+      setWatched((known) => ({
+        room, game: syncGame(known?.game ?? createGame(), room.moves), clockOffset: room.serverNow - Date.now(),
+      }));
+    };
+    const join = async () => {
+      const reply = await connection.request('watch:join', { code });
+      if (!isOpen) return;
+      if (reply.ok) {
+        setError(null);
+        receive(reply.room);
+      }
+      else if (reply.error === 'is-playing') navigate(`/room/${code}`, { replace: true });
+      else if (reply.error === 'timeout' || TEMPORARY.has(reply.error)) retry = setTimeout(() => void join(), RETRY_MS);
+      else setError(reply.error);
+    };
+    const unsubscribe = connection.subscribe({
+      onConnect: () => {
+        setOnline(true);
+        void join();
+      },
+      onDisconnect: () => setOnline(false),
+      onWatch: receive,
+      onWatchers: (counted, watchers) => {
+        if (counted === code) setWatched((known) => known && { ...known, room: { ...known.room, watchers } });
+      },
+      onClosed: (closed) => {
+        if (closed === code) setError('closed');
+      },
+    });
+    return () => {
+      isOpen = false;
+      clearTimeout(retry);
+      unsubscribe();
+      void connection.request('watch:leave', { code });
+    };
+  }, [connection, code]);
+  return { watched, online, error };
+}
+
+/** Phrases drifting across the board, spread over a few lanes so that they do not cover each other. */
+function Barrage({ heard }: { heard: readonly Heard[] }) {
+  return (
+    <div className="barrage">
+      {heard.slice(-MAX_BARRAGE).map(({ id, from, phrase }) => (
+        <span key={id} className={`barrage-${from}`} style={{ top: `${((id % BARRAGE_LANES) * 100) / BARRAGE_LANES}%` }}>
+          {from === 'watcher' ? phraseText(phrase) : `${SIDE_NAMES[from]}：${phraseText(phrase)}`}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function statusText({ room, game }: Watched, online: boolean): string {
+  if (!online) return '連線中斷，正在重新連線…';
+  if (room.result) return `${resultHeadline(room.result)}，${resultReason(room.result)}`;
+  return `${game.history.at(-1)?.check ? '將軍！' : ''}輪到${SIDE_NAMES[game.position.turn]}`;
+}
+
+interface WatchProps {
+  readonly connection: Connection;
+  readonly code: string;
+  readonly playCue: PlayCue;
+}
+
+export function Watch({ connection, code, playCue }: WatchProps) {
+  const { watched, online, error } = useWatchedRoom(connection, code);
+  const { heard, say, error: phraseError } = usePhrases(connection, code, BARRAGE_MS);
+  const settings = useBoardSettings();
+  const [isBarrageOff, toggleBarrage] = useStoredFlag('xiangqi-no-barrage');
+  const now = useNow(watched?.room.status === 'playing');
+  const game = watched?.game ?? null;
+  const isOver = watched?.room.status === 'finished';
+  useMatchSounds(game, isOver, settings.muted ? undefined : playCue);
+
+  if (error || !watched) {
+    const text = error === 'closed' ? '這個房間已經關閉。' : error ? errorMessage(error) : '連線中，通常只需要幾秒。';
+    return (
+      <main className="page">
+        <h1>{error ? '無法觀戰' : '正在開啟對局'}</h1>
+        <p>{text}</p>
+        <div className="actions"><Link to="/watch" className="button is-primary">看其他對局</Link></div>
+      </main>
+    );
+  }
+
+  const { room } = watched;
+  const bottomSide: Side = settings.turned ? 'black' : 'red';
+  const latest = watched.game.history.at(-1);
+  const inCheck = !isOver && latest?.check === true;
+  const serverNow = now + watched.clockOffset;
+  return (
+    <main className="match">
+      <h1><Link to="/">象棋</Link></h1>
+      <OnlinePlayer room={room} side={opponentOf(bottomSide)} serverNow={serverNow} />
+      <div className="board-frame">
+        <Board
+          game={watched.game}
+          flipped={settings.turned}
+          controls={[]}
+          announcement={room.result ? resultHeadline(room.result) : inCheck ? '將軍' : null}
+          isOver={isOver}
+          onMove={() => {}}
+        />
+        {!isBarrageOff && <Barrage heard={heard} />}
+      </div>
+      <OnlinePlayer room={room} side={bottomSide} serverNow={serverNow} />
+      <section className="record" aria-label="對局紀錄">
+        <p role="status" className={isOver || inCheck ? 'status is-urgent' : 'status'}>
+          {latest && <span className="visually-hidden">{`${SIDE_NAMES[latest.side]}${latest.notation}。`}</span>}
+          {statusText(watched, online)}
+        </p>
+        <p className="player-note">{room.watchers} 人觀戰。留言只有觀眾看得到。</p>
+        {phraseError && <p role="alert" className="notice">{errorMessage(phraseError)}</p>}
+        <MoveList history={watched.game.history} />
+      </section>
+      <div className="actions">
+        {(Object.keys(WATCHER_PHRASES) as WatcherPhrase[]).map((phrase) => (
+          <button key={phrase} type="button" onClick={() => void say(phrase)}>{WATCHER_PHRASES[phrase]}</button>
+        ))}
+        <SettingsButtons settings={settings} canMove={false} />
+        <button type="button" onClick={toggleBarrage}>{isBarrageOff ? '開啟彈幕' : '關閉彈幕'}</button>
+      </div>
+    </main>
+  );
+}

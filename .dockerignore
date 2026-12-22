@@ -1,0 +1,11 @@
+.git
+.claude
+**/node_modules
+**/dist
+coverage
+docs
+e2e
+playwright-report
+test-results
+**/test
+.env*

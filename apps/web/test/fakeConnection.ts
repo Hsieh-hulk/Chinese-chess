@@ -1,4 +1,4 @@
-import type { ClientMessageName, RoomSnapshot } from '@xiangqi/protocol';
+import type { ClientMessageName, RoomSnapshot, Said, WatchSnapshot } from '@xiangqi/protocol';
 import type { Connection, ConnectionListener, RequestReply } from '../src/online/connection.ts';
 
 export const NOW = 1_800_000_000_000;
@@ -6,6 +6,7 @@ export const NOW = 1_800_000_000_000;
 export function snapshot(change: Partial<RoomSnapshot> = {}): RoomSnapshot {
   return {
     code: '884920',
+    watchers: 0,
     matchId: '7d4b8c9e-2f8e-4d4e-9c55-0f7a7a3b8f00',
     ranked: false,
     ratingChange: null,
@@ -44,7 +45,7 @@ export function createFakeConnection(answers: Partial<Record<ClientMessageName, 
     signOut: () => void sent.push({ name: 'profile:get', payload: 'signed out' }),
     subscribe: (listener) => {
       listeners.add(listener);
-      if (online) listener.onConnect();
+      if (online) listener.onConnect?.();
       return () => void listeners.delete(listener);
     },
   };
@@ -55,13 +56,16 @@ export function createFakeConnection(answers: Partial<Record<ClientMessageName, 
     announce: (room: RoomSnapshot) => tell((l) => l.onState?.(room)),
     closeRoom: (code: string) => tell((l) => l.onClosed?.(code)),
     match: (code: string) => tell((l) => l.onMatched?.(code)),
+    watch: (room: WatchSnapshot) => tell((l) => l.onWatch?.(room)),
+    count: (code: string, watchers: number) => tell((l) => l.onWatchers?.(code, watchers)),
+    say: (said: Said) => tell((l) => l.onSaid?.(said)),
     drop: () => {
       online = false;
-      tell((l) => l.onDisconnect());
+      tell((l) => l.onDisconnect?.());
     },
     restore: () => {
       online = true;
-      tell((l) => l.onConnect());
+      tell((l) => l.onConnect?.());
     },
   };
 }

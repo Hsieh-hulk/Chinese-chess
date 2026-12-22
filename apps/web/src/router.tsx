@@ -3,15 +3,24 @@ import { useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 export type Route =
   | { readonly page: 'home' }
   | { readonly page: 'local' }
+  | { readonly page: 'computer' }
+  | { readonly page: 'privacy' }
   | { readonly page: 'ranked' }
   | { readonly page: 'me' }
+  | { readonly page: 'watch-list' }
+  | { readonly page: 'watch'; readonly code: string }
   | { readonly page: 'match'; readonly id: string }
   | { readonly page: 'room'; readonly code: string };
 
 export function parseRoute(path: string): Route {
   if (path === '/local') return { page: 'local' };
+  if (path === '/computer') return { page: 'computer' };
+  if (path === '/privacy') return { page: 'privacy' };
   if (path === '/ranked') return { page: 'ranked' };
   if (path === '/me') return { page: 'me' };
+  if (path === '/watch') return { page: 'watch-list' };
+  const watched = /^\/watch\/(\d{6})$/.exec(path)?.[1];
+  if (watched) return { page: 'watch', code: watched };
   const id = /^\/match\/([0-9a-f-]{36})$/.exec(path)?.[1];
   if (id) return { page: 'match', id };
   const code = /^\/room\/(\d{6})$/.exec(path)?.[1];

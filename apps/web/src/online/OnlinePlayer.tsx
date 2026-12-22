@@ -1,4 +1,4 @@
-import { readClock, type ClockReading, type RoomSnapshot } from '@xiangqi/protocol';
+import { readClock, type ClockReading, type WatchSnapshot } from '@xiangqi/protocol';
 import type { Side } from '@xiangqi/rules';
 import { SIDE_NAMES } from '../labels.ts';
 import { PlayerBar } from '../PlayerBar.tsx';
@@ -14,12 +14,14 @@ function clockNote(reading: ClockReading, isActive: boolean): string {
 }
 
 interface OnlinePlayerProps {
-  readonly room: RoomSnapshot;
+  readonly room: WatchSnapshot;
+  /** The side of the person looking, if playing. */
+  readonly you?: Side;
   readonly side: Side;
   readonly serverNow: number;
 }
 
-export function OnlinePlayer({ room, side, serverNow }: OnlinePlayerProps) {
+export function OnlinePlayer({ room, side, you, serverNow }: OnlinePlayerProps) {
   const player = room.players[side];
   const isPlaying = room.status === 'playing';
   const isActive = isPlaying && (room.moves.length % 2 === 0 ? 'red' : 'black') === side;
@@ -27,18 +29,14 @@ export function OnlinePlayer({ room, side, serverNow }: OnlinePlayerProps) {
   const absentUntil = player?.absentUntil ?? null;
   const isLow = isActive && reading.remainingMs <= LOW_TIME_MS;
   const presentNote = isPlaying ? clockNote(reading, isActive) : '';
+  const rating = player?.rating == null ? '' : `${player.rating} 分`;
   const absentNote = isPlaying ? `斷線，等待重連 ${secondsUntil((absentUntil ?? 0) - serverNow)} 秒` : '已離開';
-
-  const tags = [
-    ...(room.you === side ? ['你'] : []),
-    ...(player?.rating == null ? [] : [`${player.rating} 分`]),
-  ];
 
   return (
     <PlayerBar
       side={side}
-      name={`${player?.name ?? SIDE_NAMES[side]}${tags.length > 0 ? `（${tags.join('，')}）` : ''}`}
-      note={absentUntil === null ? presentNote : absentNote}
+      name={`${player?.name ?? SIDE_NAMES[side]}${you === side ? '（你）' : ''}`}
+      note={[rating, absentUntil === null ? presentNote : absentNote].filter(Boolean).join('，')}
       isActive={isActive}
       isUrgent={absentUntil !== null || isLow}
     >

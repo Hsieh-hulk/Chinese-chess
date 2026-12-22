@@ -77,7 +77,8 @@ ol {
     grid-column: 2;
   }
 
-  .match > .board {
+  .match > .board,
+  .match > .board-frame {
     width: 100%;
     grid-column: 1;
     grid-row: 1 / -1;
@@ -481,6 +482,66 @@ button.is-primary:hover:not(:disabled),
   background: var(--stone);
 }
 
+/* Phrases */
+
+.phrases {
+  display: flex;
+  flex-wrap: wrap;
+  order: 1;
+  gap: 8px;
+  width: 100%;
+  padding-top: 8px;
+  border-top: 2px solid var(--brass);
+}
+
+.spoken {
+  align-self: start;
+  padding: 6px 12px;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  background: var(--stone);
+}
+
+.board-frame {
+  position: relative;
+  justify-self: center;
+  width: min(100%, (100dvh - 16px) * (var(--board-ratio)));
+}
+
+.board-frame > .board {
+  width: 100%;
+}
+
+.barrage {
+  position: absolute;
+  inset: 8% 0 auto;
+  height: 36%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.barrage > span {
+  position: absolute;
+  left: 100%;
+  padding: 2px 10px;
+  border-radius: 4px;
+  background: rgb(228 233 228 / 88%);
+  font-weight: 600;
+  white-space: nowrap;
+  animation: drift 8s linear forwards;
+}
+
+.barrage > .barrage-red {
+  color: var(--red);
+}
+
+@keyframes drift {
+  to {
+    left: 0;
+    transform: translateX(-100%);
+  }
+}
+
 /* Profile */
 
 .stats {
@@ -744,6 +805,11 @@ button.is-primary:hover:not(:disabled),
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .barrage > span {
+    left: 8px;
+    animation: none;
+  }
+
   .piece {
     transition: none;
   }

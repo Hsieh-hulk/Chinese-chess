@@ -1,17 +1,23 @@
-import { MIN_RATED_PLIES, type OfferKind, type RoomSnapshot } from '@xiangqi/protocol';
+import { MIN_RATED_PLIES, phraseText, type OfferKind, type RoomSnapshot } from '@xiangqi/protocol';
 import { opponentOf, playMove, type Game, type Side } from '@xiangqi/rules';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { Board } from '../board/Board.tsx';
 import { SettingsButtons, useBoardSettings } from '../boardSettings.tsx';
 import { resultHeadline, resultReason, SIDE_NAMES, signed } from '../labels.ts';
 import { MoveList } from '../MoveList.tsx';
 import { Link } from '../router.tsx';
-import { cueFor, type Cue } from '../sound/cues.ts';
 import { errorMessage } from './errors.ts';
 import { MatchActions } from './MatchActions.tsx';
 import { OnlinePlayer } from './OnlinePlayer.tsx';
+import type { Connection } from './connection.ts';
 import type { RoomClient, RoomState } from './roomClient.ts';
+import { PhraseMenu } from './PhraseMenu.tsx';
+import { speak } from './speak.ts';
+import { useMatchSounds, type PlayCue } from './useMatchSounds.ts';
+import { usePhrases } from './usePhrases.ts';
 import { useNow } from './useNow.ts';
+
+const PHRASE_MS = 5_000;
 
 const INCOMING: Readonly<Record<OfferKind, string>> = {
   draw: '對方求和', undo: '對方想悔棋', rematch: '對方想再來一局',
@@ -23,21 +29,6 @@ const OUTGOING: Readonly<Record<OfferKind, string>> = {
 const REFUSED: Readonly<Record<OfferKind, string>> = {
   draw: '對方不同意和棋。', undo: '對方不同意悔棋。', rematch: '對方這次不想再來一局。',
 };
-
-type PlayCue = ((cue: Cue) => void) | undefined;
-
-/** Plays a sound whenever the game has moved on, whoever caused it. */
-function useMatchSounds(game: Game, isOver: boolean, playCue: PlayCue): void {
-  const plies = game.history.length;
-  const heard = useRef({ plies, isOver });
-  useEffect(() => {
-    const before = heard.current;
-    heard.current = { plies, isOver };
-    const cue = plies > before.plies ? cueFor(game) : null;
-    if (isOver && !before.isOver) playCue?.('end');
-    else if (cue && !isOver) playCue?.(cue);
-  }, [game, plies, isOver, playCue]);
-}
 
 function statusText(room: RoomSnapshot, game: Game, online: boolean): string {
   if (!online) return '連線中斷，正在重新連線…';
@@ -59,13 +50,14 @@ function statusText(room: RoomSnapshot, game: Game, online: boolean): string {
 }
 
 interface OnlineMatchProps {
+  readonly connection: Connection;
   readonly client: RoomClient;
   readonly state: RoomState;
   readonly room: RoomSnapshot;
   readonly playCue: PlayCue;
 }
 
-export function OnlineMatch({ client, state, room, playCue }: OnlineMatchProps) {
+export function OnlineMatch({ connection, client, state, room, playCue }: OnlineMatchProps) {
   const { you, result } = room;
   const settings = useBoardSettings();
   const serverNow = useNow(room.status === 'playing') + state.clockOffset;
@@ -75,6 +67,13 @@ export function OnlineMatch({ client, state, room, playCue }: OnlineMatchProps) 
   const game = attempt?.ok ? attempt.game : state.game;
   const isOver = room.status === 'finished' || game.result !== null;
   useMatchSounds(game, isOver, settings.muted ? undefined : playCue);
+
+  const { heard, say, error: phraseError } = usePhrases(connection, room.code, PHRASE_MS);
+  const spoken = heard.at(-1);
+  const heardAloud = spoken && spoken.from !== you && !settings.muted ? spoken : undefined;
+  useEffect(() => {
+    if (heardAloud) speak(phraseText(heardAloud.phrase));
+  }, [heardAloud]);
 
   const flipped = (you === 'black') !== settings.turned;
   const bottomSide: Side = flipped ? 'black' : 'red';
@@ -87,7 +86,7 @@ export function OnlineMatch({ client, state, room, playCue }: OnlineMatchProps) 
   return (
     <main className="match">
       <h1>{room.status === 'playing' ? '象棋' : <Link to="/">象棋</Link>}</h1>
-      <OnlinePlayer room={room} side={opponentOf(bottomSide)} serverNow={serverNow} />
+      <OnlinePlayer room={room} you={you} side={opponentOf(bottomSide)} serverNow={serverNow} />
       <Board
         game={game}
         flipped={flipped}
@@ -97,17 +96,21 @@ export function OnlineMatch({ client, state, room, playCue }: OnlineMatchProps) 
         confirmMoves={settings.confirmMoves}
         onMove={(move) => client.playMove(move)}
       />
-      <OnlinePlayer room={room} side={bottomSide} serverNow={serverNow} />
+      <OnlinePlayer room={room} you={you} side={bottomSide} serverNow={serverNow} />
       <section className="record" aria-label="對局紀錄">
         <p role="status" className={isUrgent ? 'status is-urgent' : 'status'}>
           {latest && <span className="visually-hidden">{`${SIDE_NAMES[latest.side]}${latest.notation}。`}</span>}
           {statusText(room, game, state.online)}
         </p>
+        {spoken && <p className="spoken">{spoken.from === you ? '你' : '對方'}：{phraseText(spoken.phrase)}</p>}
+        {room.watchers > 0 && <p className="player-note">{room.watchers} 人觀戰</p>}
+        {phraseError && <p role="alert" className="notice">{errorMessage(phraseError)}</p>}
         {state.error && <p role="alert" className="notice">{errorMessage(state.error)}</p>}
         <MoveList history={game.history} />
       </section>
       <div className="actions">
         <MatchActions client={client} room={room} />
+        <PhraseMenu onSay={(phrase) => void say(phrase)} />
         <SettingsButtons settings={settings} canMove={room.status === 'playing'} />
       </div>
     </main>

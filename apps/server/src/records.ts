@@ -5,6 +5,7 @@ import {
 } from '@xiangqi/protocol';
 import type { Side } from '@xiangqi/rules';
 import type { Database, Queryable, Row } from './db/database.ts';
+import { isMachineLike } from './fairPlay.ts';
 import type { Player } from './match.ts';
 import { INITIAL_RATING, ratingChanges, type RatingChange } from './rating.ts';
 
@@ -18,6 +19,8 @@ export interface FinishedMatch {
   readonly black: Player;
   readonly result: MatchResult;
   readonly moves: readonly string[];
+  /** Milliseconds spent on each of the moves. */
+  readonly thinkTimes: readonly number[];
   readonly startedAt: number;
   readonly endedAt: number;
 }
@@ -94,6 +97,9 @@ async function countsTowardsRating(tx: Queryable, match: FinishedMatch): Promise
   return Number(row?.games) < MAX_RATED_GAMES_PER_PAIR;
 }
 
+const timesOf = (match: FinishedMatch, side: Side): number[] =>
+  match.thinkTimes.filter((_, ply) => (ply % 2 === 0) === (side === 'red'));
+
 async function record(tx: Queryable, match: FinishedMatch): Promise<RatingChange | null> {
   const { red, black, result } = match;
   const rows = await lockPlayers(tx, red, black);
@@ -106,13 +112,15 @@ async function record(tx: Queryable, match: FinishedMatch): Promise<RatingChange
     : null;
   const [inserted] = await tx.query(
     `insert into matches (id, ranked, red_id, black_id, red_name, black_name, red_rating, black_rating,
-       red_change, black_change, winner, reason, moves, started_at, ended_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       red_change, black_change, winner, reason, moves, started_at, ended_at,
+       think_ms, red_flagged, black_flagged)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
      on conflict (id) do nothing returning id`,
     [
       match.id, match.ranked, red.playerId, black.playerId, red.name, black.name, rows.red.rating, rows.black.rating,
       change?.red ?? null, change?.black ?? null, result.winner, result.reason, match.moves,
       new Date(match.startedAt), new Date(match.endedAt),
+      match.thinkTimes.map(Math.round), isMachineLike(timesOf(match, 'red')), isMachineLike(timesOf(match, 'black')),
     ],
   );
   if (!inserted) {

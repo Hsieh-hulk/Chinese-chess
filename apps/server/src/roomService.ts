@@ -56,6 +56,7 @@ function unrecordedMatch(room: Room): FinishedMatch | null {
     black: toPlayer(black),
     result: room.result,
     moves,
+    thinkTimes: room.thinkTimes,
     startedAt: room.startedAt,
     endedAt: room.finishedAt ?? Date.now(),
   };
@@ -105,6 +106,15 @@ export class RoomService {
     return current?.code ?? null;
   }
 
+  /** Ranked games in progress, strongest players first. */
+  rankedGames(limit: number): Room[] {
+    const strength = (room: Room) => (room.seats.red?.rating ?? 0) + (room.seats.black?.rating ?? 0);
+    return [...this.#rooms.values()]
+      .filter((room) => room.ranked && room.status === 'playing')
+      .sort((a, b) => strength(b) - strength(a))
+      .slice(0, limit);
+  }
+
   /** Whether this player already has a seat in the room. */
   isSeated(player: Player, code: string): boolean {
     const room = this.#rooms.get(code);
@@ -123,6 +133,8 @@ export class RoomService {
   }
 
   act(player: Player, code: string, action: Action): Transition {
+    // Anything accepted now would be missing from what the next server reads.
+    if (this.#closed) return { ok: false, error: 'server-error' };
     const room = this.#rooms.get(code);
     if (!room) return { ok: false, error: 'room-not-found' };
     const side = match.sideOf(room, player.playerId);

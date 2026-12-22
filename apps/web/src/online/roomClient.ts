@@ -9,8 +9,9 @@ interface PendingMove {
   readonly ply: number;
 }
 
-const RETRY_MS = 3_000;
-const TEMPORARY: ReadonlySet<RequestError> = new Set(['too-many-requests', 'server-error']);
+/** Pause before asking again after a refusal that will pass. */
+export const RETRY_MS = 3_000;
+export const TEMPORARY: ReadonlySet<RequestError> = new Set(['too-many-requests', 'server-error']);
 
 export interface RoomState {
   readonly phase: 'joining' | 'open' | 'failed' | 'closed';
@@ -60,6 +61,10 @@ export class RoomClient {
       },
       onDisconnect: () => this.#update({ online: false }),
       onState: (room) => this.#receive(room),
+      onWatchers: (code, watchers) => {
+        const { room } = this.#state;
+        if (room && code === this.#code) this.#update({ room: { ...room, watchers } });
+      },
       onClosed: (code) => {
         if (code === this.#code) this.#update({ phase: 'closed', pending: null });
       },

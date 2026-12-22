@@ -95,10 +95,19 @@ test('undo by consent, then resigning, then a rematch with sides swapped', async
   await expect(red.page.locator('[data-player]').last()).toHaveAttribute('data-player', 'black');
 });
 
-test('a third visitor and a wrong code are told why', async ({ browser, isMobile, page }) => {
-  const { link } = await startMatch(browser, isMobile);
+test('a third visitor may watch, and a wrong code is explained', async ({ browser, isMobile, page }) => {
+  const { red, black, link } = await startMatch(browser, isMobile);
   await page.goto(link);
   await expect(page.getByText(/房間已滿/)).toBeVisible();
+  await page.getByRole('link', { name: '觀戰' }).click();
+  await expect(status(page)).toHaveText('輪到紅方');
+  await expect(red.page.getByText('1 人觀戰')).toBeVisible();
+  await play(red.page, '紅方炮 h2', 'e2');
+  await expect(record(page)).toContainText('炮二平五');
+  await square(red.page, '說句話').click();
+  await square(red.page, '請多指教').click();
+  await expect(black.page.getByText('對方：請多指教')).toBeVisible();
+  await expect(page.getByText('紅方：請多指教')).toBeVisible();
   await page.goto('/room/000001');
   await expect(page.getByText(/找不到這個房間/)).toBeVisible();
 });

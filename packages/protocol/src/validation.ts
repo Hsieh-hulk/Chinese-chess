@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { MAIN_MINUTES } from './options.ts';
+import { PLAYER_PHRASES, WATCHER_PHRASES, type Phrase } from './phrases.ts';
+
+const phrases = Object.keys({ ...PLAYER_PHRASES, ...WATCHER_PHRASES }) as Phrase[];
 
 const code = z.string().regex(/^\d{6}$/);
 
@@ -13,6 +16,10 @@ export const clientMessages = {
   'room:leave': z.object({ code }),
   'queue:join': z.object({}),
   'queue:leave': z.object({}),
+  'watch:list': z.object({}),
+  'watch:join': z.object({ code }),
+  'watch:leave': z.object({ code }),
+  'chat:say': z.object({ code, phrase: z.enum(phrases) }),
   'profile:get': z.object({}),
   /** `before` is the `next` of the previous page. */
   'match:list': z.object({ before: z.int().positive().nullable() }),

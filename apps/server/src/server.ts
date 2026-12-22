@@ -3,14 +3,17 @@ import type { AddressInfo } from 'node:net';
 import { Server } from 'socket.io';
 import { clientAddress } from './address.ts';
 import { createGoogleLogin, type GoogleOptions } from './googleLogin.ts';
-import { handleConnection, queueChannel, roomChannel, type GameServer, type Limits } from './handlers.ts';
+import {
+  announceWatchers, handleConnection, publishRoom, queueChannel, roomChannel, watchChannel, type GameServer, type Limits,
+} from './handlers.ts';
 import { createHttpHandler } from './http.ts';
-import { sideOf, snapshotFor, type Player, type Room } from './match.ts';
+import type { Player, Room } from './match.ts';
 import { Matchmaker } from './matchmaker.ts';
 import { RateLimiter } from './rateLimiter.ts';
 import type { Records } from './records.ts';
 import { RoomService } from './roomService.ts';
 import type { RoomStore } from './roomStore.ts';
+import { WatcherCounts } from './watcherCounts.ts';
 import { createSessions } from './sessions.ts';
 
 const HEARTBEAT_MS = 5_000;
@@ -32,6 +35,8 @@ export interface ServerOptions {
 
 export interface RunningServer {
   readonly port: number;
+  /** Saves everything and sends the players away, while the health check keeps passing. */
+  retire(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -42,16 +47,12 @@ function createPublisher(io: GameServer): (code: string, room: Room | null) => v
   return (code, room) => {
     if (!room) {
       for (const id of members.get(code) ?? []) io.to(roomChannel(code, id)).emit('room:closed', { code });
+      io.to(watchChannel(code)).emit('room:closed', { code });
       members.delete(code);
       return;
     }
-    const playerIds = Object.values(room.seats).flatMap((seat) => (seat ? [seat.playerId] : []));
-    members.set(code, playerIds);
-    const now = Date.now();
-    for (const id of playerIds) {
-      const side = sideOf(room, id);
-      if (side) io.to(roomChannel(code, id)).emit('room:state', snapshotFor(room, side, now));
-    }
+    members.set(code, Object.values(room.seats).flatMap((seat) => (seat ? [seat.playerId] : [])));
+    publishRoom(io, room);
   };
 }
 
@@ -107,8 +108,14 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const limits: Limits = {
     messages: new RateLimiter({ burst: 30, perSecond: 5 }),
     traffic: new RateLimiter({ burst: 300, perSecond: 60 }),
+    phrases: new RateLimiter({ burst: 3, perSecond: 0.3 }),
+    crowd: new RateLimiter({ burst: 12, perSecond: 2 }),
     rooms: new RateLimiter({ burst: 30, perSecond: 0.5 }),
   };
+  const watcherCounts = new WatcherCounts((code) => {
+    const room = rooms.find(code);
+    if (room) announceWatchers(io, room);
+  });
   const sweeper = setInterval(() => {
     Object.values(limits).forEach((limiter: RateLimiter) => limiter.sweep());
     googleLogin?.sweep();
@@ -118,12 +125,12 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     const { auth, headers, address } = socket.handshake;
     const known: Player | null = sessions.verify(auth.token);
     const session = known ? { token: String(auth.token), player: known } : sessions.issue();
-    socket.data = { ...session, address: clientAddress(headers, address, trustedProxies), codes: new Set(), queueIntent: 0 };
+    socket.data = { ...session, address: clientAddress(headers, address, trustedProxies), codes: new Set(), watching: new Set(), queueIntent: 0 };
     next();
   });
   limitConnections(io);
   io.on('connection', (socket) =>
-    handleConnection({ io, rooms, matchmaker, records, limits, hasGoogle: googleLogin !== null }, socket),
+    handleConnection({ io, rooms, matchmaker, records, limits, watcherCounts, hasGoogle: googleLogin !== null }, socket),
   );
 
   await new Promise<void>((resolve, reject) => {
@@ -131,13 +138,24 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     http.listen(options.port, resolve);
   });
 
+  let retiring: Promise<void> | null = null;
+  const putAway = async () => {
+    matchmaker.close();
+    watcherCounts.close();
+    // From here on rooms are neither judged nor changed, so nobody dropped below is marked as gone.
+    const saved = rooms.close();
+    io.disconnectSockets(true);
+    await saved;
+  };
+  const retire = (): Promise<void> => (retiring ??= putAway());
+  io.use((_socket, next) => next(retiring ? new Error('retired') : undefined));
+
   return {
     port: (http.address() as AddressInfo).port,
+    retire,
     async close() {
       clearInterval(sweeper);
-      matchmaker.close();
-      // First stop judging rooms, so that players dropped by the shutdown are not marked as gone.
-      await rooms.close();
+      await retire();
       await io.close();
     },
   };

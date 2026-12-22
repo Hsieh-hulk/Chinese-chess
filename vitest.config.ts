@@ -8,7 +8,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**', 'apps/*/src/**'],
-      exclude: ['apps/*/src/main.{ts,tsx}', 'apps/web/src/online/connection.ts', '**/index.ts'],
+      exclude: ['apps/*/src/main.{ts,tsx}', 'apps/server/src/reviewFlagged.ts', 'apps/web/src/online/connection.ts', 'apps/web/src/computer/worker.ts', '**/index.ts'],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
     },
   },

@@ -1,5 +1,6 @@
 import { MAIN_MINUTES, type ClientPayload } from '@xiangqi/protocol';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Choice } from './Choice.tsx';
 import { readActiveRoom } from './online/activeRoom.ts';
 import type { Connection, RequestError } from './online/connection.ts';
 import { errorMessage } from './online/errors.ts';
@@ -12,28 +13,6 @@ const SIDES: readonly { readonly value: RoomOptions['side']; readonly label: str
   { value: 'black', label: '黑方' },
   { value: 'random', label: '隨機' },
 ];
-
-interface ChoiceProps<T> {
-  readonly legend: string;
-  readonly name: string;
-  readonly options: readonly { readonly value: T; readonly label: string }[];
-  readonly value: T;
-  readonly onChange: (value: T) => void;
-}
-
-function Choice<T extends string | number>({ legend, name, options, value, onChange }: ChoiceProps<T>) {
-  return (
-    <fieldset className="choice">
-      <legend>{legend}</legend>
-      {options.map((option) => (
-        <label key={option.value}>
-          <input type="radio" name={name} checked={option.value === value} onChange={() => onChange(option.value)} />
-          <span>{option.label}</span>
-        </label>
-      ))}
-    </fieldset>
-  );
-}
 
 function CreateRoom({ connection }: { connection: Connection }) {
   const [options, setOptions] = useState<RoomOptions>({ mainMinutes: 10, side: 'random' });
@@ -136,8 +115,11 @@ export function Home({ connection }: { connection: Connection }) {
       <CreateRoom connection={connection} />
       <JoinRoom />
       <div className="actions">
+        <Link to="/watch" className="button">觀戰</Link>
+        <Link to="/computer" className="button">和電腦下棋</Link>
         <Link to="/me" className="button">我的戰績</Link>
         <Link to="/local" className="button">同一台裝置雙人對弈</Link>
+        <Link to="/privacy" className="button">隱私說明</Link>
       </div>
     </main>
   );

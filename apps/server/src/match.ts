@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   chargeTurn, newClock, turnAllowance,
   type Clock, type ErrorCode, type MatchResult, type Offer, type OfferKind, type PlayerView, type RoomSnapshot,
-  type TimeControl,
+  type TimeControl, type WatchSnapshot,
 } from '@xiangqi/protocol';
 import {
   createGame, formatMove, opponentOf, parseMove, playMove, replayGame, START_FEN, undoMoves, type Game, type Side,
@@ -45,6 +45,8 @@ export interface Room {
   readonly clocks: BySide<Clock>;
   readonly startedAt: number;
   readonly turnStartedAt: number;
+  /** Milliseconds spent on each move of the game. */
+  readonly thinkTimes: readonly number[];
   readonly offer: Offer | null;
   readonly offersMade: number;
   /** The last declined offer per side, with the number of plies played by then. */
@@ -73,6 +75,7 @@ const freshBoard = (control: TimeControl) => ({
   matchId: randomUUID(),
   game: createGame(),
   clocks: { red: newClock(control), black: newClock(control) },
+  thinkTimes: [],
   offer: null,
   declined: { red: null, black: null },
   result: null,
@@ -189,6 +192,7 @@ export function move(room: Room, side: Side, { move: text, clientSeq, ply }: Mov
   const played: Room = {
     ...updateSeat(stopClock(room, now), side, { lastSeq: clientSeq }),
     game: outcome.game,
+    thinkTimes: [...room.thinkTimes, Math.max(0, now - room.turnStartedAt)],
     offer: null,
   };
   return ok(outcome.game.result ? finish(played, outcome.game.result, now) : played);
@@ -232,7 +236,8 @@ function accept(room: Room, { kind, from }: Offer, now: number): Room {
   if (kind === 'draw') return finish(room, { winner: null, reason: 'agreement' }, now);
   if (kind === 'undo') {
     const game = undoMoves(room.game, pliesToUndo(room, from));
-    return { ...stopClock(room, now), game, offer: null, declined: { red: null, black: null } };
+    const thinkTimes = room.thinkTimes.slice(0, game.history.length);
+    return { ...stopClock(room, now), game, thinkTimes, offer: null, declined: { red: null, black: null } };
   }
   return {
     ...room,
@@ -299,22 +304,27 @@ function playerView(room: Room, side: Side): PlayerView | null {
   return { name: seat.name, rating: seat.rating, absentUntil: seat.disconnectedAt === null ? null : seat.disconnectedAt + GRACE_MS };
 }
 
-export const snapshotFor = (room: Room, side: Side, now: number): RoomSnapshot => ({
+export const watchSnapshot = (room: Room, watchers: number, now: number): WatchSnapshot => ({
   code: room.code,
   matchId: room.matchId,
   ranked: room.ranked,
   status: room.status,
-  you: side,
   players: { red: playerView(room, 'red'), black: playerView(room, 'black') },
   control: room.control,
   clocks: room.clocks,
   turnStartedAt: room.turnStartedAt,
   serverNow: now,
   moves: room.game.history.map((entry) => formatMove(entry.move)),
-  offer: room.offer,
-  declined: standingRefusal(room, side),
   result: room.result,
   ratingChange: room.ratingChange,
+  watchers,
+});
+
+export const snapshotFor = (room: Room, side: Side, watchers: number, now: number): RoomSnapshot => ({
+  ...watchSnapshot(room, watchers, now),
+  you: side,
+  offer: room.offer,
+  declined: standingRefusal(room, side),
   lastSeq: room.seats[side]?.lastSeq ?? 0,
 });
 
@@ -337,6 +347,7 @@ const savedRoom = z.object({
     }).nullable(),
   ),
   moves: z.array(z.string()),
+  thinkTimes: z.array(z.number()),
   clocks: bySide(z.object({ mainLeft: z.number(), periodsLeft: z.number() })),
   offer: z.object({ id: z.number(), kind: offerKind, from: sideSchema }).nullable(),
   offersMade: z.number(),

@@ -5,7 +5,7 @@
 | 1 | 單機核心：規則引擎、棋盤互動、音效 | 完成 |
 | 2 | 多人連線：私房對戰、計時、認輸與求和、斷線重連 | 完成 |
 | 3 | 帳號（訪客 + Google）、配對、Elo、棋譜儲存與復盤、UI 拋光 | 完成 |
-| 4 | 自寫 AI、觀戰與彈幕、快捷語音、防作弊標記、部署上線 | 下一步 |
+| 4 | 自寫 AI、觀戰與彈幕、快捷語音、防作弊標記、部署設定 | 完成，等待使用者開通服務 |
 
 Figma：<https://www.figma.com/design/wJglZYvXn36l5Odzp3trO8>（「對局畫面」頁：單機與線上對局、大廳、等待室、配對、戰績、復盤、色彩變數、棋子元件）
 
@@ -34,15 +34,16 @@ Figma：<https://www.figma.com/design/wJglZYvXn36l5Odzp3trO8>（「對局畫面�
 - Google 登入只要求 `openid`，不取得姓名或電子郵件。每次登入以 HttpOnly cookie 綁定發起的瀏覽器，防止他人預先準備的連結。Google 帳號已有戰績時改用該戰績，目前訪客的戰績不合併。
 - 棋譜可由任何知道連結的人開啟，連結含無法猜測的 UUID。
 
-## 第四階段的起點
+## 第四階段的設計選擇
 
-- 人機對弈的 AI 放在 `packages/rules` 之外的新套件，前端以 Web Worker 執行。
-- 觀戰沿用 `snapshotFor`，但不可送出 `lastSeq`、`declined` 等玩家專屬欄位。
-- 思考時間需在 `match.ts` 的 `move` 記錄，並隨對局寫入資料庫。
+- 電腦對手：簡單看一步並容許失誤，中等看三步，困難在 2.5 秒內盡量深算。不使用開局庫。
+- 觀戰：排位賽公開列出，私人房間憑房號觀看。觀眾的留言只有觀眾看得到，避免提示對局者。
+- 所有發言都是預設用語，沒有自由輸入，因此不需要審查內容。對方的用語會以瀏覽器語音唸出，關閉音效時不唸。
+- 防作弊：每步思考時間隨對局儲存。開局 10 步之後，若至少 20 步的時間變化過於平均就標記，供人工檢視；檢視工具會列出與引擎著法的重合比例。不自動處罰。
+- 部署交接：新伺服器在 Redis 登記後等待，舊伺服器存檔並讓玩家離線後才放手，玩家數秒後自動連上新伺服器。若新伺服器沒有成功接手，舊伺服器會在約 30 秒後自行重啟並恢復服務。
+- 已用正式相依套件與真正的 `pg`、`ioredis` 驅動程式演練啟動與交接，但對象是本機替身；Docker 映像、Render、Supabase、Google 尚未實測。
 
 ## 需要使用者親自處理
 
-- Google Cloud OAuth 用戶端 ID 與密鑰，重新導向網址填 `<PUBLIC_URL>/auth/google/callback`。
-- Supabase 專案：連線字串與憑證機構檔（`DATABASE_CA_CERT`）。
-- 第四階段：Render 帳號與付款方式、環境變數、網域（選用）。
+- 依 [DEPLOY.md](DEPLOY.md) 開通 Supabase、Render 與 Google 登入，填寫 `apps/web/src/site.ts` 的聯絡方式，並完成其中的檢查。
 - CI：目前的 GitHub 登入沒有 `workflow` 權限，推送 `.github/workflows` 前需先執行 `gh auth refresh -s workflow`。
