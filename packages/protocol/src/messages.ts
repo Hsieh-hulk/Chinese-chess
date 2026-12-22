@@ -1,6 +1,7 @@
 import type { GameResult, Side } from '@xiangqi/rules';
 import type { z } from 'zod';
 import type { Clock, TimeControl } from './clock.ts';
+import type { MatchDetail, MatchPage, ProfileView } from './records.ts';
 import type { clientMessages } from './validation.ts';
 
 export type ClientMessageName = keyof typeof clientMessages;
@@ -23,6 +24,8 @@ export type ErrorCode =
   | 'room-full'
   | 'not-in-room'
   | 'too-many-games'
+  | 'not-in-ranked'
+  | 'match-not-found'
   | 'not-playing'
   | 'not-finished'
   | 'not-your-turn'
@@ -41,6 +44,8 @@ export interface MatchResult {
 
 export interface PlayerView {
   readonly name: string;
+  /** Rating before the game; null in private rooms. */
+  readonly rating: number | null;
   /** Server time at which an absent player loses; null while connected. */
   readonly absentUntil: number | null;
 }
@@ -48,6 +53,9 @@ export interface PlayerView {
 /** The complete state of a room as one player sees it. */
 export interface RoomSnapshot {
   readonly code: string;
+  /** Identifies this one game in the players' records. */
+  readonly matchId: string;
+  readonly ranked: boolean;
   readonly status: 'waiting' | 'playing' | 'finished';
   readonly you: Side;
   readonly players: Readonly<Record<Side, PlayerView | null>>;
@@ -60,6 +68,8 @@ export interface RoomSnapshot {
   /** What the opponent has just refused this player, if anything. */
   readonly declined: OfferKind | null;
   readonly result: MatchResult | null;
+  /** Set once a ranked result has been recorded. */
+  readonly ratingChange: Readonly<Record<Side, number>> | null;
   /** Highest `clientSeq` handled for this player. */
   readonly lastSeq: number;
 }
@@ -70,6 +80,13 @@ export interface ReplyData {
   'room:create': { readonly code: string };
   'room:join': { readonly room: RoomSnapshot };
   'room:leave': object;
+  /** `code` is set when a ranked game is still going on. */
+  'queue:join': { readonly rating: number; readonly code: string | null };
+  /** `code` is set when an opponent had been found before the cancellation arrived. */
+  'queue:leave': { readonly code: string | null };
+  'profile:get': { readonly profile: ProfileView };
+  'match:list': { readonly page: MatchPage };
+  'match:get': { readonly match: MatchDetail };
   'game:move': object;
   'game:resign': object;
   'game:offer': object;
@@ -83,6 +100,7 @@ export type ClientToServerEvents = {
 export interface ServerToClientEvents {
   /** Issued on connection; the client stores the token and presents it next time. */
   session: (session: { readonly token: string; readonly name: string }) => void;
+  'queue:matched': (match: { readonly code: string }) => void;
   'room:state': (room: RoomSnapshot) => void;
   'room:closed': (room: { readonly code: string }) => void;
 }

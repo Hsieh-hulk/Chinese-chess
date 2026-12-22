@@ -21,13 +21,15 @@ export interface BoardProps {
   readonly announcement: string | null;
   /** Set when the game ended for a reason outside the rules, such as time. */
   readonly isOver?: boolean;
+  /** Asks for a second tap on the target before a move is played. */
+  readonly confirmMoves?: boolean;
   readonly onMove: (move: Move) => void;
 }
 
 const RIVER_Y = (rowY(4) + rowY(5)) / 2;
 
 export function Board({
-  game, flipped, controls, announcement, isOver = game.result !== null, onMove,
+  game, flipped, controls, announcement, isOver = game.result !== null, confirmMoves = false, onMove,
 }: BoardProps) {
   const { position } = game;
   const svgRef = useRef<SVGSVGElement>(null);
@@ -35,6 +37,8 @@ export function Board({
 
   // A selection belongs to the position it was made in.
   const selected = selection?.position === position ? selection.square : null;
+  const [proposal, setProposal] = useState<{ move: Move; position: Game['position'] } | null>(null);
+  const proposed = proposal?.position === position && proposal.move.from === selected ? proposal.move.to : null;
   const targets = useMemo(
     () => new Set(selected === null ? [] : legalMoves(position, selected).map((move) => move.to)),
     [position, selected],
@@ -43,15 +47,26 @@ export function Board({
   const lastMove = game.history.at(-1)?.move;
 
   const canSelect = (square: number) => controls.includes(position.turn) && isPlayable(game, square);
-  const select = (square: number | null) => setSelection(square === null ? null : { square, position });
+  const select = (square: number | null) => {
+    setProposal(null);
+    setSelection(square === null ? null : { square, position });
+  };
+
+  const submit = (move: Move) => {
+    if (confirmMoves && proposed !== move.to) setProposal({ move, position });
+    else onMove(move);
+  };
 
   const { dragged, startPress, isClickSuppressed } = usePieceDrag({
     svgRef,
     flipped,
     canDrag: canSelect,
-    onDragStart: select,
+    // Picking the same piece up again may be the confirmation.
+    onDragStart: (square) => {
+      if (square !== selected) select(square);
+    },
     onDrop: (from, to) => {
-      if (to !== null && legalMoves(position, from).some((move) => move.to === to)) onMove({ from, to });
+      if (to !== null && legalMoves(position, from).some((move) => move.to === to)) submit({ from, to });
     },
   });
   // The held piece is drawn last, above the others.
@@ -60,7 +75,7 @@ export function Board({
     : pieces;
 
   const choose = (square: number) => {
-    if (selected !== null && targets.has(square)) onMove({ from: selected, to: square });
+    if (selected !== null && targets.has(square)) submit({ from: selected, to: square });
     else select(canSelect(square) && square !== selected ? square : null);
   };
 
@@ -78,7 +93,7 @@ export function Board({
   const describe = (square: number): string | undefined => {
     const piece = position.board[square];
     if (targets.has(square)) {
-      return `走到 ${formatSquare(square)}${piece ? `，吃${pieceName(piece)}` : ''}`;
+      return `${square === proposed ? '確認' : ''}走到 ${formatSquare(square)}${piece ? `，吃${pieceName(piece)}` : ''}`;
     }
     return piece ? `${SIDE_NAMES[piece.side]}${pieceName(piece)} ${formatSquare(square)}` : undefined;
   };
@@ -118,8 +133,9 @@ export function Board({
 
       {drawOrder.map(({ id, piece, square }) => {
         const isDragged = dragged?.from === square;
-        const { x, y } = isDragged ? dragged.point : squareToPoint(square, flipped);
-        const state = isDragged ? ' is-dragged' : square === selected ? ' is-selected' : '';
+        const isProposed = square === selected && proposed !== null;
+        const { x, y } = isDragged ? dragged.point : squareToPoint(isProposed ? proposed : square, flipped);
+        const state = isDragged ? ' is-dragged' : isProposed ? ' is-proposed' : square === selected ? ' is-selected' : '';
         return (
           <g
             key={id}
@@ -135,7 +151,7 @@ export function Board({
         );
       })}
 
-      {[...targets].map((square) => {
+      {[...targets].filter((square) => square !== proposed).map((square) => {
         const { x, y } = squareToPoint(square, flipped);
         return position.board[square] ? (
           <circle key={square} className="hint-capture" cx={x} cy={y} r={PIECE_RADIUS + 3} />

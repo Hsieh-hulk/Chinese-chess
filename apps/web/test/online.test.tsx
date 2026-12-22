@@ -42,7 +42,7 @@ describe('home', () => {
     fireEvent.click(screen.getByRole('radio', { name: '20 分' }));
     fireEvent.click(screen.getByRole('radio', { name: '黑方' }));
     await act(async () => void fireEvent.click(button('建立房間')));
-    expect(fake.sent[0]).toEqual({ name: 'room:create', payload: { mainMinutes: 20, side: 'black' } });
+    expect(fake.sent.find((message) => message.name === 'room:create')).toEqual({ name: 'room:create', payload: { mainMinutes: 20, side: 'black' } });
     expect(window.location.pathname).toBe('/room/884920');
     expect(await screen.findByText('884 920')).toBeTruthy();
   });
@@ -80,7 +80,7 @@ describe('home', () => {
 
 describe('room', () => {
   test('waiting shows the code and starts the match when the opponent arrives', async () => {
-    const { announce } = await openRoom(snapshot({ status: 'waiting', players: { red: { name: 'a', absentUntil: null }, black: null } }));
+    const { announce } = await openRoom(snapshot({ status: 'waiting', players: { red: { name: 'a', rating: null, absentUntil: null }, black: null } }));
     expect(screen.getByText('884 920')).toBeTruthy();
     act(() => announce(snapshot()));
     expect(status()).toContain('輪到你走棋');
@@ -177,7 +177,7 @@ describe('room', () => {
   test('byoyomi and an absent opponent are shown', async () => {
     await openRoom(snapshot({
       clocks: { red: { mainLeft: 0, periodsLeft: 2 }, black: { mainLeft: 1_000, periodsLeft: 3 } },
-      players: { red: { name: 'a', absentUntil: null }, black: { name: 'b', absentUntil: NOW + 48_000 } },
+      players: { red: { name: 'a', rating: null, absentUntil: null }, black: { name: 'b', rating: null, absentUntil: NOW + 48_000 } },
     }));
     expect(screen.getByText(/讀秒.*剩 2 次/)).toBeTruthy();
     expect(screen.getByText(/斷線.*48 秒/)).toBeTruthy();
@@ -261,7 +261,7 @@ describe('room', () => {
     await openRoom(snapshot({
       status: 'finished',
       result: { winner: 'red', reason: 'resign' },
-      players: { red: { name: 'a', absentUntil: null }, black: { name: 'b', absentUntil: NOW + 9_000 } },
+      players: { red: { name: 'a', rating: null, absentUntil: null }, black: { name: 'b', rating: null, absentUntil: NOW + 9_000 } },
     }));
     expect(screen.getByText('已離開')).toBeTruthy();
     expect(button('再來一局')).toHaveProperty('disabled', true);
@@ -303,6 +303,22 @@ describe('room', () => {
     expect(screen.getByText(/重新整理/)).toBeTruthy();
     expect(log).toHaveBeenCalled();
     log.mockRestore();
+  });
+
+  test('a ranked game shows ratings, offers no undo, and leads on to a review and the next game', async () => {
+    const players = {
+      red: { name: 'a', rating: 1200, absentUntil: null }, black: { name: 'b', rating: 1234, absentUntil: null },
+    };
+    const room = await openRoom(snapshot({ ranked: true, players, moves: ['h2e2'] }));
+    expect(screen.getByText(/b.*1234/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '悔棋' })).toBeNull();
+    act(() => room.announce(snapshot({
+      ranked: true, players, moves: ['h2e2'], status: 'finished',
+      result: { winner: 'red', reason: 'resign' }, ratingChange: { red: 20, black: -20 },
+    })));
+    expect(status()).toContain('積分 +20');
+    expect(screen.getByRole('link', { name: '再配對一場' }).getAttribute('href')).toBe('/ranked');
+    expect(screen.getByRole('link', { name: '復盤' }).getAttribute('href')).toMatch(/^\/match\/7d4b/);
   });
 
   test('a closed room says so', async () => {

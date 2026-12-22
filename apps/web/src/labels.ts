@@ -3,6 +3,9 @@ import type { Side } from '@xiangqi/rules';
 
 export const SIDE_NAMES: Readonly<Record<Side, string>> = { red: '紅方', black: '黑方' };
 
+/** Rating points with an explicit sign. */
+export const signed = (points: number): string => (points < 0 ? `−${-points}` : `+${points}`);
+
 const REASONS: Readonly<Record<MatchResult['reason'], string>> = {
   checkmate: '將死',
   stalemate: '困斃',

@@ -3,6 +3,7 @@ import {
 } from '@xiangqi/rules';
 import { useState } from 'react';
 import { Board } from './board/Board.tsx';
+import { SettingsButtons, useBoardSettings } from './boardSettings.tsx';
 import { resultHeadline, resultReason, SIDE_NAMES } from './labels.ts';
 import { MoveList } from './MoveList.tsx';
 import { PlayerBar } from './PlayerBar.tsx';
@@ -31,8 +32,8 @@ function statusText(game: Game, inCheck: boolean): string {
 /** Two players sharing one device. */
 export function LocalGame({ initialFen, playCue }: LocalGameProps) {
   const [game, setGame] = useState(() => createGame(initialFen));
-  const [flipped, setFlipped] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const settings = useBoardSettings();
+  const flipped = settings.turned;
   const [confirming, setConfirming] = useState(false);
 
   const latest = game.history.at(-1);
@@ -46,7 +47,7 @@ export function LocalGame({ initialFen, playCue }: LocalGameProps) {
     setGame(outcome.game);
     setConfirming(false);
     const cue = cueFor(outcome.game);
-    if (cue && !muted) playCue?.(cue);
+    if (cue && !settings.muted) playCue?.(cue);
   };
 
   const restart = () => {
@@ -63,7 +64,7 @@ export function LocalGame({ initialFen, playCue }: LocalGameProps) {
     <main className="match">
       <h1><Link to="/">象棋</Link></h1>
       <Player side={opponentOf(bottomSide)} game={game} />
-      <Board game={game} flipped={flipped} controls={BOTH_SIDES} announcement={announcement} onMove={handleMove} />
+      <Board game={game} flipped={flipped} controls={BOTH_SIDES} announcement={announcement} confirmMoves={settings.confirmMoves} onMove={handleMove} />
       <Player side={bottomSide} game={game} />
       <section className="record" aria-label="對局紀錄">
         <p role="status" className={game.result || inCheck ? 'status is-urgent' : 'status'}>
@@ -83,8 +84,7 @@ export function LocalGame({ initialFen, playCue }: LocalGameProps) {
             <button type="button" disabled={game.history.length === 0} onClick={() => setGame(undoMoves(game, 1))}>
               悔棋
             </button>
-            <button type="button" onClick={() => setFlipped(!flipped)}>翻轉棋盤</button>
-            <button type="button" onClick={() => setMuted(!muted)}>{muted ? '開啟音效' : '關閉音效'}</button>
+            <SettingsButtons settings={settings} />
             <button type="button" className={game.result ? 'is-primary' : undefined} onClick={requestRestart}>
               {game.result ? '再來一局' : '新對局'}
             </button>

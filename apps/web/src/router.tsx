@@ -3,10 +3,17 @@ import { useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 export type Route =
   | { readonly page: 'home' }
   | { readonly page: 'local' }
+  | { readonly page: 'ranked' }
+  | { readonly page: 'me' }
+  | { readonly page: 'match'; readonly id: string }
   | { readonly page: 'room'; readonly code: string };
 
 export function parseRoute(path: string): Route {
   if (path === '/local') return { page: 'local' };
+  if (path === '/ranked') return { page: 'ranked' };
+  if (path === '/me') return { page: 'me' };
+  const id = /^\/match\/([0-9a-f-]{36})$/.exec(path)?.[1];
+  if (id) return { page: 'match', id };
   const code = /^\/room\/(\d{6})$/.exec(path)?.[1];
   return code ? { page: 'room', code } : { page: 'home' };
 }
@@ -22,8 +29,10 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export function navigate(path: string): void {
-  window.history.pushState(null, '', path);
+/** `replace` leaves the current page out of the history, so that Back does not return to it. */
+export function navigate(path: string, { replace = false } = {}): void {
+  if (replace) window.history.replaceState(null, '', path);
+  else window.history.pushState(null, '', path);
   listeners.forEach((listener) => listener());
 }
 

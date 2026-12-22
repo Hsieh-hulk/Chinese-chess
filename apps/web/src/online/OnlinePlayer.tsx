@@ -29,10 +29,15 @@ export function OnlinePlayer({ room, side, serverNow }: OnlinePlayerProps) {
   const presentNote = isPlaying ? clockNote(reading, isActive) : '';
   const absentNote = isPlaying ? `斷線，等待重連 ${secondsUntil((absentUntil ?? 0) - serverNow)} 秒` : '已離開';
 
+  const tags = [
+    ...(room.you === side ? ['你'] : []),
+    ...(player?.rating == null ? [] : [`${player.rating} 分`]),
+  ];
+
   return (
     <PlayerBar
       side={side}
-      name={`${player?.name ?? SIDE_NAMES[side]}${room.you === side ? '（你）' : ''}`}
+      name={`${player?.name ?? SIDE_NAMES[side]}${tags.length > 0 ? `（${tags.join('，')}）` : ''}`}
       note={absentUntil === null ? presentNote : absentNote}
       isActive={isActive}
       isUrgent={absentUntil !== null || isLow}

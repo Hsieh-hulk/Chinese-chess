@@ -9,6 +9,8 @@ const MESSAGES: Readonly<Record<RequestError, string>> = {
   'room-full': '房間已滿，兩位玩家都到齊了。',
   'not-in-room': '你不在這個房間裡，請重新加入。',
   'too-many-games': '你還有 3 局沒下完，請先完成其中一局。',
+  'not-in-ranked': '排位賽不能悔棋，也不能直接再來一局。',
+  'match-not-found': '找不到這局棋，連結可能不完整。',
   'not-playing': '這局已經結束。',
   'not-finished': '這局還沒結束，不能再來一局。',
   'not-your-turn': '還沒輪到你。',

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Room } from '../src/match.ts';
 import { createMemoryStore } from '../src/roomStore.ts';
-import { RoomService } from '../src/roomService.ts';
+import { RoomService, type Recorder } from '../src/roomService.ts';
 
 const host = { playerId: 'host', name: '棋友 1' };
 const guest = { playerId: 'guest', name: '棋友 2' };
@@ -9,9 +9,9 @@ const guest = { playerId: 'guest', name: '棋友 2' };
 beforeEach(() => vi.useFakeTimers({ now: 1_000_000 }));
 afterEach(() => vi.useRealTimers());
 
-function setup(store = createMemoryStore()) {
+function setup(store = createMemoryStore(), record: Recorder = async () => null) {
   const published: { code: string; room: Room | null }[] = [];
-  const service = new RoomService({ store, publish: (code, room) => published.push({ code, room }) });
+  const service = new RoomService({ store, record, publish: (code, room) => published.push({ code, room }) });
   return { service, store, published, last: () => published.at(-1)?.room };
 }
 
@@ -116,6 +116,65 @@ describe('RoomService', () => {
     expect(service.join(guest, code).ok).toBe(true);
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
+  });
+
+  test('a finished game is recorded once, retrying until the database answers', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const record = vi.fn<Recorder>().mockRejectedValueOnce(new Error('down')).mockResolvedValue({ red: 5, black: -5 });
+    const { service, last } = setup(createMemoryStore(), record);
+    const code = startGame(service);
+    service.act(host, code, { type: 'move', move: 'h2e2', clientSeq: 1, ply: 0 });
+    service.act(guest, code, { type: 'resign' });
+    service.disconnected(guest.playerId, code);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(record).toHaveBeenCalledTimes(2);
+    expect(record.mock.calls[0]).toEqual(record.mock.calls[1]);
+    expect(record.mock.calls[0]?.[0]).toMatchObject({ red: host, black: guest, moves: ['h2e2'], ranked: false });
+    expect(last()).toMatchObject({ recorded: true, ratingChange: { red: 5, black: -5 } });
+    log.mockRestore();
+  });
+
+  test('a result that was not saved before a restart is saved afterwards', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { service, store } = setup(createMemoryStore(), () => Promise.reject(new Error('down')));
+    const code = startGame(service);
+    service.act(host, code, { type: 'move', move: 'h2e2', clientSeq: 1, ply: 0 });
+    service.act(host, code, { type: 'resign' });
+    await service.close();
+    const record = vi.fn<Recorder>().mockResolvedValue(null);
+    await setup(store, record).service.restoreAll();
+    expect(record).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
+  test('an unsaved result survives a rematch and a restart', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { service, store, last } = setup(createMemoryStore(), () => Promise.reject(new Error('down')));
+    const code = startGame(service);
+    service.act(host, code, { type: 'move', move: 'h2e2', clientSeq: 1, ply: 0 });
+    service.act(host, code, { type: 'resign' });
+    service.act(host, code, { type: 'offer', kind: 'rematch' });
+    service.act(guest, code, { type: 'answer', offerId: last()!.offer!.id, accept: true });
+    await vi.advanceTimersByTimeAsync(100);
+    await service.close();
+
+    const record = vi.fn<Recorder>().mockResolvedValue(null);
+    const second = setup(store, record).service;
+    await second.restoreAll();
+    expect(record).toHaveBeenCalledOnce();
+    expect(record.mock.calls[0]?.[0]).toMatchObject({ moves: ['h2e2'] });
+    await second.close();
+    const again = vi.fn<Recorder>().mockResolvedValue(null);
+    await setup(store, again).service.restoreAll();
+    expect(again).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  test('a private game without a single move leaves no record', () => {
+    const record = vi.fn<Recorder>().mockResolvedValue(null);
+    const { service } = setup(createMemoryStore(), record);
+    service.act(host, startGame(service), { type: 'resign' });
+    expect(record).not.toHaveBeenCalled();
   });
 
   test('a failing store does not interrupt play', async () => {

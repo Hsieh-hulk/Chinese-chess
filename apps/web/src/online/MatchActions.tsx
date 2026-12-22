@@ -1,6 +1,7 @@
 import type { OfferKind, RoomSnapshot } from '@xiangqi/protocol';
 import { opponentOf } from '@xiangqi/rules';
 import { useState } from 'react';
+import { Link } from '../router.tsx';
 import type { RoomClient } from './roomClient.ts';
 
 const CONSENT: Readonly<Record<OfferKind, string>> = {
@@ -25,7 +26,9 @@ function PlayingActions({ client, room }: MatchActionsProps) {
   const cannotAsk = room.offer !== null || room.declined !== null;
   return (
     <>
-      <button type="button" disabled={cannotAsk} onClick={() => void client.offer('undo')}>悔棋</button>
+      {!room.ranked && (
+        <button type="button" disabled={cannotAsk} onClick={() => void client.offer('undo')}>悔棋</button>
+      )}
       <button type="button" disabled={cannotAsk} onClick={() => void client.offer('draw')}>求和</button>
       <button type="button" onClick={() => setResigning(true)}>認輸</button>
     </>
@@ -47,8 +50,19 @@ export function MatchActions({ client, room }: MatchActionsProps) {
   }
   if (room.status === 'playing') return <PlayingActions client={client} room={room} />;
 
+  const review = room.moves.length > 0 && <Link to={`/match/${room.matchId}`} className="button">復盤</Link>;
+  if (room.ranked) {
+    return (
+      <>
+        <Link to="/ranked" className="button is-primary">再配對一場</Link>
+        {review}
+      </>
+    );
+  }
+
   const isOpponentGone = room.players[opponentOf(you)]?.absentUntil != null;
   return (
+    <>
     <button
       type="button"
       className="is-primary"
@@ -57,5 +71,7 @@ export function MatchActions({ client, room }: MatchActionsProps) {
     >
       再來一局
     </button>
+    {review}
+    </>
   );
 }

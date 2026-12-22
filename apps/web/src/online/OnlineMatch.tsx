@@ -1,8 +1,9 @@
-import type { OfferKind, RoomSnapshot } from '@xiangqi/protocol';
+import { MIN_RATED_PLIES, type OfferKind, type RoomSnapshot } from '@xiangqi/protocol';
 import { opponentOf, playMove, type Game, type Side } from '@xiangqi/rules';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Board } from '../board/Board.tsx';
-import { resultHeadline, resultReason, SIDE_NAMES } from '../labels.ts';
+import { SettingsButtons, useBoardSettings } from '../boardSettings.tsx';
+import { resultHeadline, resultReason, SIDE_NAMES, signed } from '../labels.ts';
 import { MoveList } from '../MoveList.tsx';
 import { Link } from '../router.tsx';
 import { cueFor, type Cue } from '../sound/cues.ts';
@@ -40,7 +41,11 @@ function useMatchSounds(game: Game, isOver: boolean, playCue: PlayCue): void {
 
 function statusText(room: RoomSnapshot, game: Game, online: boolean): string {
   if (!online) return '連線中斷，正在重新連線…';
-  const result = room.result && `${resultHeadline(room.result)}，${resultReason(room.result)}`;
+  const isUnrated = room.ranked && room.moves.length < MIN_RATED_PLIES;
+  const rating = room.ratingChange
+    ? `，積分 ${signed(room.ratingChange[room.you])}`
+    : isUnrated ? '，步數太少，不計分' : '';
+  const result = room.result && `${resultHeadline(room.result)}，${resultReason(room.result)}${rating}`;
   if (room.offer) {
     const offer = room.offer.from === room.you
       ? `${OUTGOING[room.offer.kind]}，等待回覆`
@@ -62,17 +67,16 @@ interface OnlineMatchProps {
 
 export function OnlineMatch({ client, state, room, playCue }: OnlineMatchProps) {
   const { you, result } = room;
-  const [turned, setTurned] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const settings = useBoardSettings();
   const serverNow = useNow(room.status === 'playing') + state.clockOffset;
 
   // Show the own move at once; the server's record replaces it as soon as it arrives.
   const attempt = state.pending && playMove(state.game, state.pending.move);
   const game = attempt?.ok ? attempt.game : state.game;
   const isOver = room.status === 'finished' || game.result !== null;
-  useMatchSounds(game, isOver, muted ? undefined : playCue);
+  useMatchSounds(game, isOver, settings.muted ? undefined : playCue);
 
-  const flipped = (you === 'black') !== turned;
+  const flipped = (you === 'black') !== settings.turned;
   const bottomSide: Side = flipped ? 'black' : 'red';
   const canMove = room.status === 'playing' && state.online && !state.pending;
   const latest = game.history.at(-1);
@@ -90,6 +94,7 @@ export function OnlineMatch({ client, state, room, playCue }: OnlineMatchProps) 
         controls={canMove ? [you] : []}
         announcement={result ? resultHeadline(result) : inCheck ? '將軍' : null}
         isOver={isOver}
+        confirmMoves={settings.confirmMoves}
         onMove={(move) => client.playMove(move)}
       />
       <OnlinePlayer room={room} side={bottomSide} serverNow={serverNow} />
@@ -103,8 +108,7 @@ export function OnlineMatch({ client, state, room, playCue }: OnlineMatchProps) 
       </section>
       <div className="actions">
         <MatchActions client={client} room={room} />
-        <button type="button" onClick={() => setTurned(!turned)}>翻轉棋盤</button>
-        <button type="button" onClick={() => setMuted(!muted)}>{muted ? '開啟音效' : '關閉音效'}</button>
+        <SettingsButtons settings={settings} canMove={room.status === 'playing'} />
       </div>
     </main>
   );

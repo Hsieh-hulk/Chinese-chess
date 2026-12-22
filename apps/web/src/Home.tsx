@@ -63,7 +63,7 @@ function CreateRoom({ connection }: { connection: Connection }) {
 
   return (
     <form onSubmit={(event) => void create(event)}>
-      <h2>建立房間</h2>
+      <h2>和朋友下棋</h2>
       <Choice
         legend="每方局時"
         name="mainMinutes"
@@ -102,7 +102,6 @@ function JoinRoom() {
 
   return (
     <form onSubmit={join}>
-      <h2>加入房間</h2>
       <div className="join-row">
         <input
           type="text"
@@ -129,9 +128,17 @@ export function Home({ connection }: { connection: Connection }) {
       <h1>象棋</h1>
       <span className="home-seal" aria-hidden="true">帥</span>
       {activeRoom && <Link to={`/room/${activeRoom}`} className="button is-primary">回到進行中的對局</Link>}
+      <section>
+        <h2>排位賽</h2>
+        <p>依實力自動配對，勝負會改變積分。</p>
+        <Link to="/ranked" className="button is-primary">開始配對</Link>
+      </section>
       <CreateRoom connection={connection} />
       <JoinRoom />
-      <Link to="/local" className="button">同一台裝置雙人對弈</Link>
+      <div className="actions">
+        <Link to="/me" className="button">我的戰績</Link>
+        <Link to="/local" className="button">同一台裝置雙人對弈</Link>
+      </div>
     </main>
   );
 }

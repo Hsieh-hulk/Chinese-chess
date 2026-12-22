@@ -3,6 +3,7 @@ import type {
   ServerToClientEvents,
 } from '@xiangqi/protocol';
 import { io, type Socket } from 'socket.io-client';
+import { rememberNoRoom } from './activeRoom.ts';
 import { storage } from '../storage.ts';
 
 const REPLY_TIMEOUT_MS = 5_000;
@@ -17,13 +18,35 @@ export interface ConnectionListener {
   /** Also called on subscribing while connected. */
   onConnect(): void;
   onDisconnect(): void;
-  onState(room: RoomSnapshot): void;
-  onClosed(code: string): void;
+  onState?(room: RoomSnapshot): void;
+  onClosed?(code: string): void;
+  /** An opponent has been found and waits in this room. */
+  onMatched?(code: string): void;
 }
 
 export interface Connection {
   request<Name extends ClientMessageName>(name: Name, payload: ClientPayload<Name>): Promise<RequestReply<Name>>;
   subscribe(listener: ConnectionListener): () => void;
+  /** Address of Google's consent page, or null if it cannot be reached. */
+  startGoogleLogin(): Promise<string | null>;
+  /** After returning from Google: becomes the signed-in player. False if there is nothing to collect. */
+  claimLogin(): Promise<boolean>;
+  /** Forgets the player on this device and carries on as a new guest. */
+  signOut(): void;
+}
+
+async function postJson(path: string, body: object): Promise<Record<string, unknown> | null> {
+  try {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return response.ok ? ((await response.json()) as Record<string, unknown>) : null;
+  } catch (error) {
+    console.warn(`No answer from ${path}`, error);
+    return null;
+  }
 }
 
 /** Connects on first use, so playing on one device needs no server. */
@@ -39,11 +62,38 @@ export function createConnection(): Connection {
     auth: (send) => send({ token }),
   });
   socket.on('session', (session) => {
+    // Writing only what is new keeps this tab from undoing a change made in another.
+    if (session.token === token) return;
     token = session.token;
     storage.write(TOKEN_KEY, token);
   });
 
+  /** Connects again as another player; null asks the server for a new guest. */
+  const switchPlayer = (next: string | null) => {
+    token = next;
+    storage.write(TOKEN_KEY, next);
+    rememberNoRoom();
+    socket.disconnect().connect();
+  };
+  // Another tab has signed in or out.
+  window.addEventListener('storage', ({ key, newValue }) => {
+    if (key !== TOKEN_KEY || !newValue || newValue === token) return;
+    token = newValue;
+    if (socket.active) socket.disconnect().connect();
+  });
+
   return {
+    async startGoogleLogin() {
+      const url = (await postJson('/auth/google/start', { token }))?.url;
+      return typeof url === 'string' ? url : null;
+    },
+    async claimLogin() {
+      const claimed = (await postJson('/auth/claim', {}))?.token;
+      if (typeof claimed !== 'string') return false;
+      switchPlayer(claimed);
+      return true;
+    },
+    signOut: () => switchPlayer(null),
     async request(name, payload) {
       socket.connect();
       try {
@@ -58,8 +108,10 @@ export function createConnection(): Connection {
     subscribe(listener) {
       const onConnect = () => listener.onConnect();
       const onDisconnect = () => listener.onDisconnect();
-      const onState = (room: RoomSnapshot) => listener.onState(room);
-      const onClosed = ({ code }: { code: string }) => listener.onClosed(code);
+      const onState = (room: RoomSnapshot) => listener.onState?.(room);
+      const onClosed = ({ code }: { code: string }) => listener.onClosed?.(code);
+      const onMatched = ({ code }: { code: string }) => listener.onMatched?.(code);
+      socket.on('queue:matched', onMatched);
       socket.on('connect', onConnect);
       socket.on('disconnect', onDisconnect);
       socket.on('room:state', onState);
@@ -67,6 +119,7 @@ export function createConnection(): Connection {
       if (socket.connected) onConnect();
       else socket.connect();
       return () => {
+        socket.off('queue:matched', onMatched);
         socket.off('connect', onConnect);
         socket.off('disconnect', onDisconnect);
         socket.off('room:state', onState);

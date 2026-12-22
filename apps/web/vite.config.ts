@@ -3,6 +3,11 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [react()],
-  server: { proxy: { '/socket.io': { target: 'http://localhost:3001', ws: true } } },
+  server: {
+    proxy: {
+      '/socket.io': { target: 'http://localhost:3001', ws: true },
+      '/auth': 'http://localhost:3001',
+    },
+  },
   build: { target: 'es2023' },
 });

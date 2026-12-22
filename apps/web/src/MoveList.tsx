@@ -1,16 +1,28 @@
 import type { HistoryEntry } from '@xiangqi/rules';
 import { useEffect, useRef } from 'react';
 
-export function MoveList({ history }: { history: readonly HistoryEntry[] }) {
+interface MoveListProps {
+  readonly history: readonly HistoryEntry[];
+  /** With `onSelect`, every move is a button and `current` marks how many have been played. */
+  readonly current?: number;
+  readonly onSelect?: (ply: number) => void;
+}
+
+export function MoveList({ history, current, onSelect }: MoveListProps) {
   const listRef = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
     const list = listRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [history.length]);
+    if (!list) return;
+    const marked = list.querySelector<HTMLElement>('[aria-current]');
+    if (current === undefined) list.scrollTop = list.scrollHeight;
+    else if (marked) list.scrollTop = marked.offsetTop - list.clientHeight / 2;
+    else list.scrollTop = 0;
+  }, [history.length, current]);
 
   // A game loaded with black to move leaves red's first cell empty.
   const cells = history[0]?.side === 'black' ? [null, ...history] : history;
+  const offset = cells.length - history.length;
   const rounds = Array.from({ length: Math.ceil(cells.length / 2) }, (_, i) => cells.slice(i * 2, i * 2 + 2));
 
   return (
@@ -20,11 +32,23 @@ export function MoveList({ history }: { history: readonly HistoryEntry[] }) {
         {rounds.map((round, i) => (
           <li key={i}>
             <span className="move-number">{i + 1}</span>
-            {round.map((entry, side) => (
-              <span key={side} className={entry ? `move-${entry.side}` : undefined}>
-                {entry?.notation}
-              </span>
-            ))}
+            {round.map((entry, side) => {
+              const ply = i * 2 + side + 1 - offset;
+              const className = entry ? `move-${entry.side}` : undefined;
+              return entry && onSelect ? (
+                <button
+                  key={side}
+                  type="button"
+                  className={className}
+                  aria-current={ply === current ? 'step' : undefined}
+                  onClick={() => onSelect(ply)}
+                >
+                  {entry.notation}
+                </button>
+              ) : (
+                <span key={side} className={className}>{entry?.notation}</span>
+              );
+            })}
           </li>
         ))}
       </ol>

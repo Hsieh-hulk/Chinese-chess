@@ -43,8 +43,11 @@ describe('configuration', () => {
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/SESSION_SECRET/);
     expect(() => loadConfig({ NODE_ENV: 'production', SESSION_SECRET: 'short' })).toThrow(/SESSION_SECRET/);
     expect(() => loadConfig({ NODE_ENV: 'production', SESSION_SECRET: 'x'.repeat(32) })).toThrow(/REDIS_URL/);
-    const complete = { NODE_ENV: 'production', SESSION_SECRET: 'x'.repeat(32), REDIS_URL: 'redis://localhost' };
+    const complete = { NODE_ENV: 'production', SESSION_SECRET: 'x'.repeat(32), REDIS_URL: 'redis://localhost', DATABASE_URL: 'postgresql://localhost/x' };
     expect(() => loadConfig(complete)).toThrow(/TRUSTED_PROXIES/);
+    expect(() => loadConfig({ GOOGLE_CLIENT_ID: 'only-half' })).toThrow(/PUBLIC_URL/);
+    const google = { GOOGLE_CLIENT_ID: 'a', GOOGLE_CLIENT_SECRET: 'b', TRUSTED_PROXIES: '1' };
+    expect(() => loadConfig({ ...complete, ...google, PUBLIC_URL: 'http://x.example' })).toThrow(/https/);
     expect(loadConfig({ ...complete, TRUSTED_PROXIES: '0' }).trustedProxies).toBe(0);
   });
 });

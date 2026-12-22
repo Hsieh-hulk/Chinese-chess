@@ -1,6 +1,9 @@
 import { existsSync } from 'node:fs';
 import { Redis } from 'ioredis';
-import { loadConfig } from './config.ts';
+import { loadConfig, type Config } from './config.ts';
+import { createPgDatabase, type Database } from './db/database.ts';
+import { migrate } from './db/migrate.ts';
+import { createRecords } from './records.ts';
 import { createMemoryStore, createRedisStore } from './roomStore.ts';
 import { startServer } from './server.ts';
 
@@ -12,10 +15,22 @@ const config = loadConfig(process.env);
 const redis = config.redisUrl ? new Redis(config.redisUrl, REDIS_OPTIONS) : null;
 redis?.on('error', (error) => console.error('Redis connection problem', error));
 
+/** PostgreSQL where one is configured, otherwise a throwaway database inside this process. */
+async function openDatabase({ databaseUrl: url, databaseCa: ca }: Config): Promise<Database> {
+  if (url) return createPgDatabase({ url, ca });
+  const { createPgliteDatabase } = await import('./db/pglite.ts');
+  return createPgliteDatabase();
+}
+
+const database = await openDatabase(config);
+await migrate(database);
+
 const server = await startServer({
   port: config.port,
   sessionSecret: config.sessionSecret,
   trustedProxies: config.trustedProxies,
+  records: createRecords(database),
+  google: config.google,
   store: redis ? createRedisStore(redis) : createMemoryStore(),
   webRoot: existsSync(config.webRoot) ? config.webRoot : undefined,
 });
@@ -24,7 +39,8 @@ console.log(`Listening on port ${server.port}${redis ? '' : ' (rooms are kept in
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {
     await server.close();
-    await redis?.quit();
+    await database.close();
+    await redis?.quit().catch((error: unknown) => console.error('Redis did not close cleanly', error));
     process.exit(0);
   });
 }

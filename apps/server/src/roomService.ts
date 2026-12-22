@@ -1,12 +1,16 @@
 import { randomInt } from 'node:crypto';
 import type { ClientPayload, ErrorCode, OfferKind } from '@xiangqi/protocol';
-import type { Side } from '@xiangqi/rules';
+import { formatMove, type Side } from '@xiangqi/rules';
 import * as match from './match.ts';
-import type { MoveAttempt, Player, Room, Transition } from './match.ts';
+import type { Contender, MoveAttempt, Player, Room, Transition } from './match.ts';
+import type { FinishedMatch, Records } from './records.ts';
 import type { RoomStore } from './roomStore.ts';
 
 const CODE_LIMIT = 1_000_000;
 const MAX_ACTIVE_GAMES = 3;
+const RECORD_RETRY_MS = 5_000;
+
+export type Recorder = Records['recordMatch'];
 
 export type Created = { readonly ok: true; readonly code: string } | { readonly ok: false; readonly error: ErrorCode };
 
@@ -18,6 +22,8 @@ export type Action =
 
 interface RoomServiceOptions {
   readonly store: RoomStore;
+  /** Saves a finished match for good. It may be called again for the same match. */
+  readonly record: Recorder;
   /** Called after every change; null means the room is gone. */
   readonly publish: (code: string, room: Room | null) => void;
 }
@@ -35,6 +41,26 @@ function applyAction(room: Room, side: Side, action: Action, now: number): Trans
   }
 }
 
+const toPlayer = ({ playerId, name }: Player): Player => ({ playerId, name });
+
+/** What is left to record of a room, if anything. */
+function unrecordedMatch(room: Room): FinishedMatch | null {
+  const { red, black } = room.seats;
+  if (room.recorded || !room.result || !red || !black) return null;
+  const moves = room.game.history.map((entry) => formatMove(entry.move));
+  if (moves.length === 0 && !room.ranked) return null;
+  return {
+    id: room.matchId,
+    ranked: room.ranked,
+    red: toPlayer(red),
+    black: toPlayer(black),
+    result: room.result,
+    moves,
+    startedAt: room.startedAt,
+    endedAt: room.finishedAt ?? Date.now(),
+  };
+}
+
 /**
  * Owns every live room of this process. Changes are made synchronously, so two messages can never
  * interleave within a room; saving happens afterwards, in order, without holding up play.
@@ -44,6 +70,9 @@ export class RoomService {
   readonly #rooms = new Map<string, Room>();
   readonly #timers = new Map<string, NodeJS.Timeout>();
   readonly #saves = new Map<string, Promise<void>>();
+  /** Matches on their way to the database, by match id. */
+  readonly #recordings = new Map<string, Promise<void>>();
+  readonly #retries = new Set<NodeJS.Timeout>();
   #closed = false;
 
   constructor(options: RoomServiceOptions) {
@@ -51,7 +80,7 @@ export class RoomService {
   }
 
   create(host: Player, { mainMinutes, side }: ClientPayload<'room:create'>): Created {
-    if (this.#isBusy(host)) return { ok: false, error: 'too-many-games' };
+    if (this.isBusy(host)) return { ok: false, error: 'too-many-games' };
     for (const room of this.#rooms.values()) {
       if (room.status === 'waiting' && match.sideOf(room, host.playerId)) this.#commit(room.code, null);
     }
@@ -59,6 +88,21 @@ export class RoomService {
     const code = this.#unusedCode();
     this.#commit(code, match.createRoom({ code, host, hostSide, mainMinutes, now: Date.now() }));
     return { ok: true, code };
+  }
+
+  /** Opens a ranked game for two matched players, who get a minute to arrive. */
+  createRanked(first: Contender, second: Contender): string {
+    const [red, black] = randomInt(2) === 0 ? [first, second] : [second, first];
+    const code = this.#unusedCode();
+    this.#commit(code, match.createRankedRoom({ code, red, black, now: Date.now() }));
+    return code;
+  }
+
+  /** Code of the ranked game this player is in the middle of. */
+  rankedGameOf(player: Player): string | null {
+    const games = [...this.#rooms.values()];
+    const current = games.find((room) => room.ranked && room.status === 'playing' && match.sideOf(room, player.playerId));
+    return current?.code ?? null;
   }
 
   /** Whether this player already has a seat in the room. */
@@ -74,7 +118,7 @@ export class RoomService {
   join(player: Player, code: string): Transition {
     const room = this.#rooms.get(code);
     if (!room) return { ok: false, error: 'room-not-found' };
-    if (!this.isSeated(player, code) && this.#isBusy(player)) return { ok: false, error: 'too-many-games' };
+    if (!this.isSeated(player, code) && this.isBusy(player)) return { ok: false, error: 'too-many-games' };
     return this.#settle(room, match.join(room, player, Date.now()));
   }
 
@@ -103,14 +147,22 @@ export class RoomService {
   }
 
   async restoreAll(): Promise<void> {
-    for (const saved of await this.#options.store.loadAll()) {
+    const { store } = this.#options;
+    const [savedRooms, savedMatches] = await Promise.all([store.loadAll(), store.loadMatches()]);
+    for (const saved of savedRooms) {
       try {
         const room = match.restore(saved, Date.now());
         this.#rooms.set(room.code, room);
         this.#schedule(room);
+        this.#record(room);
       } catch (error) {
         console.error('Skipping a saved room that cannot be read', error);
       }
+    }
+    // Their rooms may be gone or in the middle of a rematch by now.
+    for (const saved of savedMatches) {
+      const finished = JSON.parse(saved) as FinishedMatch;
+      if (!this.#recordings.has(finished.id)) this.#sendRecord(null, finished);
     }
   }
 
@@ -119,10 +171,13 @@ export class RoomService {
     this.#closed = true;
     this.#timers.forEach((timer) => clearTimeout(timer));
     this.#timers.clear();
+    this.#retries.forEach((timer) => clearTimeout(timer));
+    await Promise.all(this.#recordings.values());
     await Promise.all(this.#saves.values());
   }
 
-  #isBusy(player: Player): boolean {
+  /** Whether this player is in as many unfinished games as allowed. */
+  isBusy(player: Player): boolean {
     const games = [...this.#rooms.values()].filter(
       (room) => room.status === 'playing' && match.sideOf(room, player.playerId),
     );
@@ -155,6 +210,41 @@ export class RoomService {
     this.#schedule(room, code);
     this.#save(code, room);
     this.#options.publish(code, room);
+    if (room) this.#record(room);
+  }
+
+  #record(room: Room): void {
+    const finished = unrecordedMatch(room);
+    if (!finished || this.#recordings.has(finished.id)) return;
+    // Set aside first, so that neither a rematch nor a restart can lose it.
+    this.#options.store
+      .saveMatch(finished.id, JSON.stringify(finished))
+      .catch((error: unknown) => console.error(`Could not set match ${finished.id} aside`, error));
+    this.#sendRecord(room.code, finished);
+  }
+
+  /** Keeps trying, since the match is a value of its own that outlives a rematch or the room. */
+  #sendRecord(code: string | null, finished: FinishedMatch): void {
+    const sending = this.#options.record(finished).then(
+      async (ratingChange) => {
+        this.#recordings.delete(finished.id);
+        const room = this.#rooms.get(code ?? '');
+        if (code !== null && room?.matchId === finished.id) this.#commit(code, match.markRecorded(room, ratingChange));
+        await this.#options.store
+          .removeMatch(finished.id)
+          .catch((error: unknown) => console.error(`Could not clear match ${finished.id}`, error));
+      },
+      (error: unknown) => {
+        console.error(`Could not record match ${finished.id}`, error);
+        if (this.#closed) return;
+        const retry = setTimeout(() => {
+          this.#retries.delete(retry);
+          this.#sendRecord(code, finished);
+        }, RECORD_RETRY_MS);
+        this.#retries.add(retry);
+      },
+    );
+    this.#recordings.set(finished.id, sending);
   }
 
   #schedule(room: Room | null, code: string = room?.code ?? ''): void {

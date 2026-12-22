@@ -4,10 +4,10 @@
 | --- | --- | --- |
 | 1 | 單機核心：規則引擎、棋盤互動、音效 | 完成 |
 | 2 | 多人連線：私房對戰、計時、認輸與求和、斷線重連 | 完成 |
-| 3 | 帳號（訪客 + Google）、配對、Elo、棋譜儲存與復盤、UI 拋光 | 下一步 |
-| 4 | 自寫 AI、觀戰與彈幕、快捷語音、防作弊標記、部署上線 | 未開始 |
+| 3 | 帳號（訪客 + Google）、配對、Elo、棋譜儲存與復盤、UI 拋光 | 完成 |
+| 4 | 自寫 AI、觀戰與彈幕、快捷語音、防作弊標記、部署上線 | 下一步 |
 
-Figma：<https://www.figma.com/design/wJglZYvXn36l5Odzp3trO8>（「對局畫面」頁：單機與線上對局、大廳、等待室、色彩變數、棋子元件）
+Figma：<https://www.figma.com/design/wJglZYvXn36l5Odzp3trO8>（「對局畫面」頁：單機與線上對局、大廳、等待室、配對、戰績、復盤、色彩變數、棋子元件）
 
 ## 第一階段的設計選擇
 
@@ -26,14 +26,23 @@ Figma：<https://www.figma.com/design/wJglZYvXn36l5Odzp3trO8>（「對局畫面�
 - 房號猜測以 IP 限制頻率，只計算失敗的嘗試與建立房間。
 - Redis 儲存以 `ioredis-mock` 測試，尚未對真正的 Redis 驗證（本機沒有 Docker 或 WSL）。
 
-## 第三階段的起點
+## 第三階段的設計選擇
 
-- 訪客權杖已含固定的 `playerId`，帳號資料表以它為主鍵，綁定 Google 時沿用。
-- 對局結束的單一出口是 `match.ts` 的 `finish`；在 `RoomService` 提交結束的房間時寫入棋譜與積分。
-- 開發與測試需要不靠 Docker 的 PostgreSQL，建議使用 PGlite。
+- 積分：Elo，起始 1200，前 30 場 K 值 40，之後 20，下限 100。只計算排位賽；以下不計分：10 步內結束、雙方同時斷線、同兩人 24 小時內的第 4 局起。
+- 配對：可接受的積分差距從 100 開始，每等一秒加 10。排位賽固定局時 10 分，不能悔棋或直接再來一局。
+- 對局以 `matchId` 寫入一次，結果與積分在同一個交易。尚未寫入的對局另存於 Redis，資料庫失聯時持續重試，伺服器重啟後會補寫。
+- Google 登入只要求 `openid`，不取得姓名或電子郵件。每次登入以 HttpOnly cookie 綁定發起的瀏覽器，防止他人預先準備的連結。Google 帳號已有戰績時改用該戰績，目前訪客的戰績不合併。
+- 棋譜可由任何知道連結的人開啟，連結含無法猜測的 UUID。
+
+## 第四階段的起點
+
+- 人機對弈的 AI 放在 `packages/rules` 之外的新套件，前端以 Web Worker 執行。
+- 觀戰沿用 `snapshotFor`，但不可送出 `lastSeq`、`declined` 等玩家專屬欄位。
+- 思考時間需在 `match.ts` 的 `move` 記錄，並隨對局寫入資料庫。
 
 ## 需要使用者親自處理
 
-- 第三階段：Google Cloud OAuth 用戶端 ID 與密鑰、Supabase 專案與連線字串。
+- Google Cloud OAuth 用戶端 ID 與密鑰，重新導向網址填 `<PUBLIC_URL>/auth/google/callback`。
+- Supabase 專案：連線字串與憑證機構檔（`DATABASE_CA_CERT`）。
 - 第四階段：Render 帳號與付款方式、環境變數、網域（選用）。
 - CI：目前的 GitHub 登入沒有 `workflow` 權限，推送 `.github/workflows` 前需先執行 `gh auth refresh -s workflow`。

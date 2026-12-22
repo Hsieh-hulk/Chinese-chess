@@ -9,6 +9,9 @@ export function readActiveRoom(): string | null {
   return code && /^\d{6}$/.test(code) ? code : null;
 }
 
+/** For a change of player, whose games are others. */
+export const rememberNoRoom = (): void => storage.write(KEY, null);
+
 export function rememberRoom(code: string, status: RoomSnapshot['status'] | 'gone'): void {
   if (status === 'playing') storage.write(KEY, code);
   else if (readActiveRoom() === code) storage.write(KEY, null);

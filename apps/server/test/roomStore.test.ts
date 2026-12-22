@@ -16,6 +16,15 @@ describe.each([
     await store.remove('111111');
     expect(await store.loadAll()).toEqual([]);
   });
+
+  test('keeps unrecorded matches apart from rooms', async () => {
+    const store = create();
+    await store.saveMatch('m', 'match');
+    expect(await store.loadAll()).toEqual([]);
+    expect(await store.loadMatches()).toEqual(['match']);
+    await store.removeMatch('m');
+    expect(await store.loadMatches()).toEqual([]);
+  });
 });
 
 test('redis records expire', async () => {

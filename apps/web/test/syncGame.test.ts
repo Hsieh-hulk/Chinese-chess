@@ -23,6 +23,9 @@ test.each([
   ['/local', { page: 'local' }],
   ['/room/884920', { page: 'room', code: '884920' }],
   ['/room/88', { page: 'home' }],
+  ['/ranked', { page: 'ranked' }],
+  ['/me', { page: 'me' }],
+  ['/match/7d4b8c9e-2f8e-4d4e-9c55-0f7a7a3b8f00', { page: 'match', id: '7d4b8c9e-2f8e-4d4e-9c55-0f7a7a3b8f00' }],
   ['/elsewhere', { page: 'home' }],
 ])('%s opens the right page', (path, route) => {
   expect(parseRoute(path)).toEqual(route);

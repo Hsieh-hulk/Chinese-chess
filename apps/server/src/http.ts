@@ -1,5 +1,6 @@
 import type { RequestListener, ServerResponse } from 'node:http';
 import sirv from 'sirv';
+import type { GoogleLogin } from './googleLogin.ts';
 
 const SECURITY_HEADERS = {
   'Content-Security-Policy': [
@@ -24,10 +25,10 @@ function setCaching(response: ServerResponse, path: string): void {
 }
 
 /** Health check, plus the built web app when there is one. */
-export function createHttpHandler(webRoot: string | undefined): RequestListener {
+export function createHttpHandler(webRoot: string | undefined, googleLogin: GoogleLogin | null): RequestListener {
   const serveWeb = webRoot === undefined ? null : sirv(webRoot, { single: true, etag: true, setHeaders: setCaching });
 
-  return (request, response) => {
+  return async (request, response) => {
     // Pages and fonts are always sent whole; sirv crashes on some malformed ranges.
     delete request.headers.range;
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
@@ -37,11 +38,12 @@ export function createHttpHandler(webRoot: string | undefined): RequestListener 
     };
     try {
       if (request.url === '/healthz') response.end('ok');
+      else if (await googleLogin?.handle(request, response)) return;
       else if (serveWeb) serveWeb(request, response, notFound);
       else notFound();
     } catch (error) {
       console.error(`Failed to serve ${request.url}`, error);
-      response.statusCode = 500;
+      if (!response.headersSent) response.statusCode = 500;
       response.end('Internal error');
     }
   };

@@ -1,46 +1,16 @@
-import type { ClientToServerEvents, RoomSnapshot, ServerToClientEvents } from '@xiangqi/protocol';
-import { fileURLToPath } from 'node:url';
-import { io, type Socket } from 'socket.io-client';
+import { io } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { createMemoryStore } from '../src/roomStore.ts';
-import { startServer, type RunningServer } from '../src/server.ts';
+import { startHarness, stateWhere, type Client, type Harness } from './harness.ts';
 
-type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
-
-const webRoot = fileURLToPath(new URL('./fixtures/web', import.meta.url));
-let server: RunningServer;
-let clients: Client[] = [];
+let harness: Harness;
+let clients: Client[];
+const connect: Harness['connect'] = (token) => harness.connect(token);
 
 beforeEach(async () => {
-  server = await startServer({
-    port: 0, sessionSecret: 'x'.repeat(32), store: createMemoryStore(), webRoot, trustedProxies: 0,
-  });
+  harness = await startHarness();
+  clients = harness.clients;
 });
-
-afterEach(async () => {
-  clients.forEach((client) => client.close());
-  clients = [];
-  await server.close();
-});
-
-async function connect(token?: string): Promise<{ client: Client; token: string }> {
-  const client: Client = io(`http://localhost:${server.port}`, {
-    transports: ['websocket'], auth: { token }, reconnection: false,
-  });
-  clients.push(client);
-  const session = await new Promise<{ token: string }>((resolve) => client.once('session', resolve));
-  return { client, token: session.token };
-}
-
-const stateWhere = (client: Client, accept: (room: RoomSnapshot) => boolean) =>
-  new Promise<RoomSnapshot>((resolve) => {
-    const listen = (room: RoomSnapshot) => {
-      if (!accept(room)) return;
-      client.off('room:state', listen);
-      resolve(room);
-    };
-    client.on('room:state', listen);
-  });
+afterEach(() => harness.close());
 
 async function startMatch() {
   const red = await connect();
@@ -110,7 +80,7 @@ test('a host can return to the waiting room after losing the connection', async 
 describe('hostile clients', () => {
   test('malformed payloads and missing callbacks are survived', async () => {
     const { client } = await connect();
-    const raw = client as unknown as Socket;
+    const raw = client as unknown as import('socket.io-client').Socket;
     expect(await raw.emitWithAck('room:join', null)).toEqual({ ok: false, error: 'bad-request' });
     expect(await raw.emitWithAck('game:move', { code: '123456', move: {}, clientSeq: 1 })).toEqual({ ok: false, error: 'bad-request' });
     raw.emit('room:join');
@@ -138,17 +108,17 @@ test('returning to a room again and again is not mistaken for guessing', async (
 });
 
 test('health check and security headers', async () => {
-  const response = await fetch(`http://localhost:${server.port}/healthz`);
+  const response = await fetch(`${harness.url}/healthz`);
   expect(response.status).toBe(200);
   expect(response.headers.get('content-security-policy')).toContain("default-src 'self'");
-  expect((await fetch(`http://localhost:${server.port}/room/123456`)).status).toBe(200);
+  expect((await fetch(`${harness.url}/room/123456`)).status).toBe(200);
 });
 
 test.each(['bytes=5-2', 'bytes=999-', 'bytes=-', 'nonsense'])('a file request with Range %s does no harm', async (range) => {
-  const response = await fetch(`http://localhost:${server.port}/index.html`, { headers: { Range: range } });
+  const response = await fetch(`${harness.url}/index.html`, { headers: { Range: range } });
   expect(response.status).toBe(200);
   expect(await response.text()).toContain('fixture');
-  expect((await fetch(`http://localhost:${server.port}/healthz`)).status).toBe(200);
+  expect((await fetch(`${harness.url}/healthz`)).status).toBe(200);
 });
 
 test('a player can return to a game although the address has used up its guesses', async () => {
@@ -163,7 +133,7 @@ test('a player can return to a game although the address has used up its guesses
 
 test('one address cannot hold an unlimited number of connections', async () => {
   const open = (index: number) => new Promise<boolean>((resolve) => {
-    const client: Client = io(`http://localhost:${server.port}`, { transports: ['websocket'], reconnection: false, forceNew: true });
+    const client: Client = io(`${harness.url}`, { transports: ['websocket'], reconnection: false, forceNew: true });
     clients.push(client);
     client.once('connect', () => resolve(true));
     client.once('connect_error', () => resolve(index < 0));

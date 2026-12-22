@@ -3,7 +3,10 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { LocalGame } from '../src/LocalGame.tsx';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const move = (from: string | RegExp, to: string | RegExp) => {
@@ -107,6 +110,37 @@ describe('LocalGame', () => {
     target.focus();
     fireEvent.keyDown(target, { key: 'Enter' });
     expect(document.activeElement).toBe(screen.getByRole('img', { name: '紅方炮 e2' }));
+  });
+
+  test('with confirmation on, a move needs a second tap on its target', () => {
+    render(<LocalGame />);
+    fireEvent.click(button('開啟落子確認'));
+    move('紅方炮 h2', '走到 e2');
+    expect(moves().queryByText('炮二平五')).toBeNull();
+    // Another target may still be chosen instead.
+    fireEvent.click(button('走到 d2'));
+    fireEvent.click(button('確認走到 d2'));
+    expect(moves().getByText('炮二平六')).toBeTruthy();
+  });
+
+  test('an earlier proposal does not count after choosing another piece', () => {
+    render(<LocalGame />);
+    fireEvent.click(button('開啟落子確認'));
+    move('紅方炮 h2', '走到 e2');
+    fireEvent.click(button('紅方傌 b0'));
+    fireEvent.click(button('紅方炮 h2'));
+    fireEvent.click(button('走到 e2'));
+    expect(moves().queryByText('炮二平五')).toBeNull();
+  });
+
+  test('sound and confirmation settings are remembered', () => {
+    const view = render(<LocalGame />);
+    fireEvent.click(button('開啟落子確認'));
+    fireEvent.click(button('關閉音效'));
+    view.unmount();
+    render(<LocalGame />);
+    expect(button('關閉落子確認')).toBeTruthy();
+    expect(button('開啟音效')).toBeTruthy();
   });
 
   test('flipping puts black at the bottom', () => {

@@ -1,6 +1,6 @@
 # 線上象棋
 
-伺服器權威的即時對戰象棋。目前可以建立私人房間與朋友連線對戰，也可以在同一台裝置上雙人對弈。
+伺服器權威的即時對戰象棋。可以參加依積分配對的排位賽、建立私人房間與朋友對戰，或在同一台裝置上雙人對弈。對局會自動存成棋譜，可以復盤與匯出 PGN。
 
 ## 開發
 
@@ -30,6 +30,10 @@ npm run dev
 | `PORT` | 預設 3001 |
 | `SESSION_SECRET` | 簽署玩家身分，至少 32 字元；正式環境必填 |
 | `REDIS_URL` | 保存進行中的房間；正式環境必填，開發時省略則只存在記憶體 |
+| `DATABASE_URL` | PostgreSQL 連線字串；正式環境必填，開發時省略則使用重啟即清空的內建資料庫 |
+| `DATABASE_CA_CERT` | 資料庫憑證機構的 PEM 內容。Supabase 使用自己的憑證機構，須從專案的資料庫設定下載後填入；遠端連線一律加密並驗證憑證 |
+| `PUBLIC_URL` | 玩家看到的網址，例如 `https://xiangqi.example`；使用 Google 登入時必填 |
+| `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` | Google OAuth 憑證；省略則不顯示 Google 登入 |
 | `TRUSTED_PROXIES` | 前方會附加 `X-Forwarded-For` 的代理數量；正式環境必填，設錯會讓所有玩家共用同一個頻率限制 |
 
 需求見 [PLAN.md](PLAN.md)，進度見 [docs/PROGRESS.md](docs/PROGRESS.md)。

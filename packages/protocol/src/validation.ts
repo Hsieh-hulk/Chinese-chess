@@ -11,6 +11,12 @@ export const clientMessages = {
   }),
   'room:join': z.object({ code }),
   'room:leave': z.object({ code }),
+  'queue:join': z.object({}),
+  'queue:leave': z.object({}),
+  'profile:get': z.object({}),
+  /** `before` is the `next` of the previous page. */
+  'match:list': z.object({ before: z.int().positive().nullable() }),
+  'match:get': z.object({ id: z.uuid() }),
   'game:move': z.object({
     code,
     move: z.string().regex(/^[a-i]\d[a-i]\d$/),

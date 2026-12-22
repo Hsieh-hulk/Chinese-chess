@@ -2,6 +2,9 @@ import { Home } from './Home.tsx';
 import { LocalGame } from './LocalGame.tsx';
 import type { Connection } from './online/connection.ts';
 import { OnlineRoom } from './online/OnlineRoom.tsx';
+import { Me } from './pages/Me.tsx';
+import { Ranked } from './pages/Ranked.tsx';
+import { Replay } from './pages/Replay.tsx';
 import { useRoute } from './router.tsx';
 import type { Cue } from './sound/cues.ts';
 
@@ -17,6 +20,12 @@ export function App({ connection, playCue }: AppProps) {
       return <LocalGame playCue={playCue} />;
     case 'room':
       return <OnlineRoom key={route.code} connection={connection} code={route.code} playCue={playCue} />;
+    case 'ranked':
+      return <Ranked connection={connection} />;
+    case 'me':
+      return <Me connection={connection} />;
+    case 'match':
+      return <Replay key={route.id} connection={connection} id={route.id} playCue={playCue} />;
     case 'home':
       return <Home connection={connection} />;
   }

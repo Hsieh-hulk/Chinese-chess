@@ -6,9 +6,12 @@ export const NOW = 1_800_000_000_000;
 export function snapshot(change: Partial<RoomSnapshot> = {}): RoomSnapshot {
   return {
     code: '884920',
+    matchId: '7d4b8c9e-2f8e-4d4e-9c55-0f7a7a3b8f00',
+    ranked: false,
+    ratingChange: null,
     status: 'playing',
     you: 'red',
-    players: { red: { name: '棋友 1111', absentUntil: null }, black: { name: '棋友 2222', absentUntil: null } },
+    players: { red: { name: '棋友 1111', rating: null, absentUntil: null }, black: { name: '棋友 2222', rating: null, absentUntil: null } },
     control: { mainMs: 600_000, stepMs: 60_000, byoyomiMs: 30_000, periods: 3 },
     clocks: { red: { mainLeft: 600_000, periodsLeft: 3 }, black: { mainLeft: 600_000, periodsLeft: 3 } },
     turnStartedAt: NOW,
@@ -36,6 +39,9 @@ export function createFakeConnection(answers: Partial<Record<ClientMessageName, 
       sent.push({ name, payload });
       return (await (answers[name]?.() ?? { ok: true })) as never;
     },
+    startGoogleLogin: async () => 'https://accounts.example/consent',
+    claimLogin: async () => true,
+    signOut: () => void sent.push({ name: 'profile:get', payload: 'signed out' }),
     subscribe: (listener) => {
       listeners.add(listener);
       if (online) listener.onConnect();
@@ -46,8 +52,9 @@ export function createFakeConnection(answers: Partial<Record<ClientMessageName, 
     connection,
     sent,
     answers,
-    announce: (room: RoomSnapshot) => tell((l) => l.onState(room)),
-    closeRoom: (code: string) => tell((l) => l.onClosed(code)),
+    announce: (room: RoomSnapshot) => tell((l) => l.onState?.(room)),
+    closeRoom: (code: string) => tell((l) => l.onClosed?.(code)),
+    match: (code: string) => tell((l) => l.onMatched?.(code)),
     drop: () => {
       online = false;
       tell((l) => l.onDisconnect());
