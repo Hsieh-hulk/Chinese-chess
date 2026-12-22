@@ -11,8 +11,10 @@ export default defineConfig({
     { name: 'mobile', use: { ...devices['Pixel 7'], channel: 'chrome' } },
   ],
   webServer: {
-    command: `npm run build && npm run preview -w @xiangqi/web -- --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}`,
+    // The real server, serving the built app just as in production.
+    command: 'npm run build && npm start',
+    env: { PORT: String(PORT) },
+    url: `http://localhost:${PORT}/healthz`,
     reuseExistingServer: false,
   },
 });

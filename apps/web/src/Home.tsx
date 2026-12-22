@@ -1,0 +1,137 @@
+import { MAIN_MINUTES, type ClientPayload } from '@xiangqi/protocol';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { readActiveRoom } from './online/activeRoom.ts';
+import type { Connection, RequestError } from './online/connection.ts';
+import { errorMessage } from './online/errors.ts';
+import { Link, navigate } from './router.tsx';
+
+type RoomOptions = ClientPayload<'room:create'>;
+
+const SIDES: readonly { readonly value: RoomOptions['side']; readonly label: string }[] = [
+  { value: 'red', label: '紅方' },
+  { value: 'black', label: '黑方' },
+  { value: 'random', label: '隨機' },
+];
+
+interface ChoiceProps<T> {
+  readonly legend: string;
+  readonly name: string;
+  readonly options: readonly { readonly value: T; readonly label: string }[];
+  readonly value: T;
+  readonly onChange: (value: T) => void;
+}
+
+function Choice<T extends string | number>({ legend, name, options, value, onChange }: ChoiceProps<T>) {
+  return (
+    <fieldset className="choice">
+      <legend>{legend}</legend>
+      {options.map((option) => (
+        <label key={option.value}>
+          <input type="radio" name={name} checked={option.value === value} onChange={() => onChange(option.value)} />
+          <span>{option.label}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function CreateRoom({ connection }: { connection: Connection }) {
+  const [options, setOptions] = useState<RoomOptions>({ mainMinutes: 10, side: 'random' });
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState<RequestError | null>(null);
+
+  const isShown = useRef(false);
+  useEffect(() => {
+    isShown.current = true;
+    return () => void (isShown.current = false);
+  }, []);
+
+  const create = async (event: FormEvent) => {
+    event.preventDefault();
+    setIsBusy(true);
+    setError(null);
+    const reply = await connection.request('room:create', options);
+    if (!isShown.current) {
+      // The host has moved on meanwhile, so nobody will wait in this room.
+      if (reply.ok) void connection.request('room:leave', { code: reply.code });
+      return;
+    }
+    setIsBusy(false);
+    if (reply.ok) navigate(`/room/${reply.code}`);
+    else setError(reply.error);
+  };
+
+  return (
+    <form onSubmit={(event) => void create(event)}>
+      <h2>建立房間</h2>
+      <Choice
+        legend="每方局時"
+        name="mainMinutes"
+        options={MAIN_MINUTES.map((minutes) => ({ value: minutes, label: `${minutes} 分` }))}
+        value={options.mainMinutes}
+        onChange={(mainMinutes) => setOptions({ ...options, mainMinutes })}
+      />
+      <Choice
+        legend="我執"
+        name="side"
+        options={SIDES}
+        value={options.side}
+        onChange={(side) => setOptions({ ...options, side })}
+      />
+      <button type="submit" className="is-primary" disabled={isBusy}>建立房間</button>
+      {error && <p role="alert" className="notice">{errorMessage(error)}</p>}
+    </form>
+  );
+}
+
+function JoinRoom() {
+  const [text, setText] = useState('');
+  const [isInvalid, setIsInvalid] = useState(false);
+
+  const join = (event: FormEvent) => {
+    event.preventDefault();
+    const code = text.replace(/\D/g, '');
+    if (code.length === 6) navigate(`/room/${code}`);
+    else setIsInvalid(true);
+  };
+
+  const edit = (value: string) => {
+    setText(value);
+    setIsInvalid(false);
+  };
+
+  return (
+    <form onSubmit={join}>
+      <h2>加入房間</h2>
+      <div className="join-row">
+        <input
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          aria-label="房號"
+          aria-invalid={isInvalid}
+          placeholder="6 位數房號"
+          maxLength={9}
+          value={text}
+          onChange={(event) => edit(event.target.value)}
+        />
+        <button type="submit">加入房間</button>
+      </div>
+      {isInvalid && <p role="alert" className="notice">房號是 6 位數字，請再確認一次。</p>}
+    </form>
+  );
+}
+
+export function Home({ connection }: { connection: Connection }) {
+  const activeRoom = readActiveRoom();
+  return (
+    <main className="home">
+      <h1>象棋</h1>
+      <span className="home-seal" aria-hidden="true">帥</span>
+      {activeRoom && <Link to={`/room/${activeRoom}`} className="button is-primary">回到進行中的對局</Link>}
+      <CreateRoom connection={connection} />
+      <JoinRoom />
+      <Link to="/local" className="button">同一台裝置雙人對弈</Link>
+    </main>
+  );
+}

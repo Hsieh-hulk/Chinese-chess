@@ -24,7 +24,9 @@ npm workspaces，TypeScript strict，ESM。
 
 - `packages/rules`：規則引擎。純函式、零執行期相依、不可碰 DOM 或 Node API，前後端共用。
 - `apps/web`：React + Vite，棋盤用 SVG。
-- `apps/server`：第二階段加入，Node + Socket.io。
+- `packages/protocol`：前後端共用的訊息型別與計時規則。輸入驗證在 `@xiangqi/protocol/validation`，只給伺服器用（zod 會觸發 CSP，不可進前端打包）。
+- `apps/server`：Node + Socket.io，直接執行 TypeScript，不需建置。`match.ts` 是純函式的對局狀態機，`roomService.ts` 持有房間與計時器，`server.ts` 只做連線與訊息轉接。
+- 單一程序架構：進行中的房間以記憶體為準，每次變更後寫入 Redis，重啟時還原。要跑多個實例前必須先改這一點。
 
 ## 領域約定
 
@@ -36,7 +38,8 @@ npm workspaces，TypeScript strict，ESM。
 
 ## 指令
 
-- `npm run dev`：前端開發伺服器
+- `npm run dev`：同時啟動伺服器（3001）與前端（5173）
+- `npm start`：以正式方式啟動，伺服器會一併提供 `apps/web/dist`
 - `npm run verify`：lint、型別檢查、單元測試、建置
 - `npm run test:e2e`：Playwright（使用本機安裝的 Chrome）
 

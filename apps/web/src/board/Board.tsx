@@ -19,12 +19,16 @@ export interface BoardProps {
   readonly controls: readonly Side[];
   /** Shown across the river, briefly unless the game is over. */
   readonly announcement: string | null;
+  /** Set when the game ended for a reason outside the rules, such as time. */
+  readonly isOver?: boolean;
   readonly onMove: (move: Move) => void;
 }
 
 const RIVER_Y = (rowY(4) + rowY(5)) / 2;
 
-export function Board({ game, flipped, controls, announcement, onMove }: BoardProps) {
+export function Board({
+  game, flipped, controls, announcement, isOver = game.result !== null, onMove,
+}: BoardProps) {
   const { position } = game;
   const svgRef = useRef<SVGSVGElement>(null);
   const [selection, setSelection] = useState<{ square: number; position: Game['position'] } | null>(null);
@@ -88,7 +92,7 @@ export function Board({ game, flipped, controls, announcement, onMove }: BoardPr
       aria-label="棋盤"
     >
       <BoardSurface />
-      {!game.result && (
+      {!isOver && (
         <g className="river" aria-hidden="true">
           <text x={columnX(2)} y={RIVER_Y}>楚河</text>
           <text x={columnX(6)} y={RIVER_Y}>漢界</text>
@@ -143,7 +147,7 @@ export function Board({ game, flipped, controls, announcement, onMove }: BoardPr
       {announcement && (
         <text
           key={game.history.length}
-          className={game.result ? 'river announcement' : 'river announcement is-brief'}
+          className={isOver ? 'river announcement' : 'river announcement is-brief'}
           x={VIEW_WIDTH / 2}
           y={RIVER_Y}
           aria-hidden="true"

@@ -5,25 +5,22 @@ import { useState } from 'react';
 import { Board } from './board/Board.tsx';
 import { resultHeadline, resultReason, SIDE_NAMES } from './labels.ts';
 import { MoveList } from './MoveList.tsx';
+import { PlayerBar } from './PlayerBar.tsx';
+import { Link } from './router.tsx';
 import { cueFor, type Cue } from './sound/cues.ts';
 
 const BOTH_SIDES: readonly Side[] = ['red', 'black'];
 
 interface LocalGameProps {
   readonly initialFen?: string;
-  readonly playCue?: (cue: Cue) => void;
+  readonly playCue?: ((cue: Cue) => void) | undefined;
 }
 
 function Player({ side, game }: { side: Side; game: Game }) {
   const isActive = !game.result && game.position.turn === side;
   const outcome = game.result && (game.result.winner === null ? '和棋' : game.result.winner === side ? '勝' : '負');
-  return (
-    <div className={`player player-${side}${isActive ? ' is-active' : ''}`} data-player={side}>
-      <span className="player-seal" aria-hidden="true">{side === 'red' ? '帥' : '將'}</span>
-      <span className="player-name">{SIDE_NAMES[side]}</span>
-      <span className="player-note">{outcome ?? (isActive ? '請走棋' : '等待對方')}</span>
-    </div>
-  );
+  const note = outcome ?? (isActive ? '請走棋' : '等待對方');
+  return <PlayerBar side={side} name={SIDE_NAMES[side]} note={note} isActive={isActive} />;
 }
 
 function statusText(game: Game, inCheck: boolean): string {
@@ -64,7 +61,7 @@ export function LocalGame({ initialFen, playCue }: LocalGameProps) {
 
   return (
     <main className="match">
-      <h1>象棋</h1>
+      <h1><Link to="/">象棋</Link></h1>
       <Player side={opponentOf(bottomSide)} game={game} />
       <Board game={game} flipped={flipped} controls={BOTH_SIDES} announcement={announcement} onMove={handleMove} />
       <Player side={bottomSide} game={game} />

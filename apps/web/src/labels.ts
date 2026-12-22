@@ -1,18 +1,23 @@
-import type { GameResult, Side } from '@xiangqi/rules';
+import type { MatchResult } from '@xiangqi/protocol';
+import type { Side } from '@xiangqi/rules';
 
 export const SIDE_NAMES: Readonly<Record<Side, string>> = { red: '紅方', black: '黑方' };
 
-const REASONS: Readonly<Record<GameResult['reason'], string>> = {
+const REASONS: Readonly<Record<MatchResult['reason'], string>> = {
   checkmate: '將死',
   stalemate: '困斃',
-  'perpetual-check': '對方長將',
-  'perpetual-chase': '對方長捉',
+  'perpetual-check': '長將判負',
+  'perpetual-chase': '長捉判負',
   repetition: '局面重複三次',
   'move-limit': '六十回合無吃子',
   'insufficient-material': '雙方皆無進攻子力',
+  timeout: '超時判負',
+  resign: '認輸',
+  agreement: '雙方同意和棋',
+  abandoned: '斷線逾時',
 };
 
-export const resultHeadline = (result: GameResult): string =>
+export const resultHeadline = (result: MatchResult): string =>
   result.winner ? `${SIDE_NAMES[result.winner]}獲勝` : '和棋';
 
-export const resultReason = (result: GameResult): string => REASONS[result.reason];
+export const resultReason = (result: MatchResult): string => REASONS[result.reason];

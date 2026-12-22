@@ -1,7 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-
-const square = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
-const record = (page: Page) => page.getByRole('list', { name: '棋譜' });
+import { record, square } from './helpers.ts';
 
 /** Page coordinates of an intersection, with red at the bottom. */
 async function pointOf(page: Page, name: string): Promise<{ x: number; y: number }> {
@@ -24,7 +22,7 @@ async function drag(page: Page, from: string, to: string): Promise<void> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/local');
 });
 
 test('two players trade moves by selecting a piece and a destination', async ({ page }) => {

@@ -1,0 +1,25 @@
+import { z } from 'zod';
+import { MAIN_MINUTES } from './options.ts';
+
+const code = z.string().regex(/^\d{6}$/);
+
+/** Everything a client may send. The server parses each payload before looking at it. */
+export const clientMessages = {
+  'room:create': z.object({
+    mainMinutes: z.union(MAIN_MINUTES.map((minutes) => z.literal(minutes))),
+    side: z.enum(['red', 'black', 'random']),
+  }),
+  'room:join': z.object({ code }),
+  'room:leave': z.object({ code }),
+  'game:move': z.object({
+    code,
+    move: z.string().regex(/^[a-i]\d[a-i]\d$/),
+    /** Numbers this player's moves, so that a repeated message is played once. */
+    clientSeq: z.int().positive(),
+    /** Moves on the board when this one was chosen; it is only good for that position. */
+    ply: z.int().nonnegative(),
+  }),
+  'game:resign': z.object({ code }),
+  'game:offer': z.object({ code, kind: z.enum(['draw', 'undo', 'rematch']) }),
+  'game:answer': z.object({ code, offerId: z.int().positive(), accept: z.boolean() }),
+};

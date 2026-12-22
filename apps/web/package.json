@@ -10,8 +10,10 @@
   },
   "dependencies": {
     "@fontsource/lxgw-wenkai-tc": "^5.3.2",
+    "@xiangqi/protocol": "^0.1.0",
     "@xiangqi/rules": "^0.1.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "socket.io-client": "^4.8.4"
   }
 }
