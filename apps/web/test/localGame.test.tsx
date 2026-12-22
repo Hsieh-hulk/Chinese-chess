@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { LocalGame } from '../src/LocalGame.tsx';
+
+afterEach(cleanup);
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const move = (from: string | RegExp, to: string | RegExp) => {
+  fireEvent.click(button(from));
+  fireEvent.click(button(to));
+};
+const moves = () => within(screen.getByRole('list', { name: '棋譜' }));
+
+describe('LocalGame', () => {
+  test('selecting a piece offers its legal squares, and choosing one plays the move', () => {
+    const onCue = vi.fn();
+    render(<LocalGame playCue={onCue} />);
+    fireEvent.click(button('紅方傌 h0'));
+    expect(screen.getAllByRole('button', { name: /^走到/ })).toHaveLength(2);
+
+    fireEvent.click(button('走到 g2'));
+    expect(moves().getByText('傌二進三')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('輪到黑方');
+    expect(onCue).toHaveBeenCalledExactlyOnceWith('move');
+  });
+
+  test('only the side to move can be selected', () => {
+    render(<LocalGame />);
+    expect(screen.queryByRole('button', { name: /^黑方/ })).toBeNull();
+    move('紅方炮 h2', '走到 e2');
+    expect(screen.queryByRole('button', { name: /^紅方/ })).toBeNull();
+  });
+
+  test('clicking the selected piece again, or Escape, clears the selection', () => {
+    render(<LocalGame />);
+    fireEvent.click(button('紅方炮 h2'));
+    fireEvent.click(button('紅方炮 h2'));
+    expect(screen.queryAllByRole('button', { name: /^走到/ })).toHaveLength(0);
+    fireEvent.click(button('紅方炮 h2'));
+    fireEvent.keyDown(button('紅方炮 h2'), { key: 'Escape' });
+    expect(screen.queryAllByRole('button', { name: /^走到/ })).toHaveLength(0);
+  });
+
+  test('can be played from the keyboard', () => {
+    render(<LocalGame />);
+    fireEvent.keyDown(button('紅方炮 h2'), { key: 'Enter' });
+    fireEvent.keyDown(button('走到 e2'), { key: ' ' });
+    expect(moves().getByText('炮二平五')).toBeTruthy();
+  });
+
+  test('undo takes back one move and is unavailable at the start', () => {
+    render(<LocalGame />);
+    expect(button('悔棋')).toHaveProperty('disabled', true);
+    move('紅方炮 h2', '走到 e2');
+    fireEvent.click(button('悔棋'));
+    expect(moves().queryByText('炮二平五')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('輪到紅方');
+  });
+
+  test('announces check', () => {
+    render(<LocalGame initialFen="4k4/9/9/9/R8/9/9/9/9/5K3 w - - 0 1" />);
+    move('紅方俥 a5', '走到 e5');
+    expect(screen.getByRole('status').textContent).toContain('將軍');
+  });
+
+  test('announces the winner, stops play and offers another game at once', () => {
+    render(<LocalGame initialFen="3k5/R8/9/9/9/9/9/9/9/1R2K4 w - - 0 1" />);
+    move('紅方俥 b0', '走到 b9');
+    expect(screen.getByRole('status').textContent).toMatch(/紅方獲勝.*將死/);
+    expect(screen.queryByRole('button', { name: /^(紅方|黑方)/ })).toBeNull();
+    fireEvent.click(button('再來一局'));
+    expect(screen.getByRole('status').textContent).toContain('輪到紅方');
+  });
+
+  test('asks before discarding a game in progress', () => {
+    render(<LocalGame />);
+    move('紅方炮 h2', '走到 e2');
+    fireEvent.click(button('新對局'));
+    fireEvent.click(button('繼續這局'));
+    expect(moves().getByText('炮二平五')).toBeTruthy();
+    fireEvent.click(button('新對局'));
+    fireEvent.click(button('放棄並重新開始'));
+    expect(moves().queryByText('炮二平五')).toBeNull();
+  });
+
+  test('muting stops the sounds', () => {
+    const onCue = vi.fn();
+    render(<LocalGame playCue={onCue} />);
+    fireEvent.click(button('關閉音效'));
+    move('紅方炮 h2', '走到 e2');
+    expect(onCue).not.toHaveBeenCalled();
+    expect(button('開啟音效')).toBeTruthy();
+  });
+
+  test('describes the opponent and the last move to screen readers', () => {
+    render(<LocalGame />);
+    expect(screen.getAllByRole('img', { name: /^黑方/ })).toHaveLength(16);
+    move('紅方炮 h2', '走到 e2');
+    expect(screen.getByRole('status').textContent).toContain('紅方炮二平五');
+  });
+
+  test('keyboard focus stays on the square just played', () => {
+    render(<LocalGame />);
+    fireEvent.click(button('紅方炮 h2'));
+    const target = button('走到 e2');
+    target.focus();
+    fireEvent.keyDown(target, { key: 'Enter' });
+    expect(document.activeElement).toBe(screen.getByRole('img', { name: '紅方炮 e2' }));
+  });
+
+  test('flipping puts black at the bottom', () => {
+    const { container } = render(<LocalGame />);
+    const order = () => [...container.querySelectorAll('[data-player]')].map((n) => n.getAttribute('data-player'));
+    expect(order()).toEqual(['black', 'red']);
+    fireEvent.click(button('翻轉棋盤'));
+    expect(order()).toEqual(['red', 'black']);
+  });
+});

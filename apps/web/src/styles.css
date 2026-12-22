@@ -1,0 +1,435 @@
+:root {
+  --page: #cfdad6;
+  --stone: #e4e9e4;
+  --ink: #17332f;
+  --muted: #48625d;
+  --brass: #93702a;
+  --wood: #f0d9a4;
+  --wood-edge: #c79f58;
+  --red: #a81e22;
+  --black: #1d2b2a;
+  --kai: 'LXGW WenKai TC', 'DFKai-SB', 'BiauKai', 'Kaiti TC', serif;
+  --sans: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  --board-ratio: 624 / 690;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+h1,
+p,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Layout: a single column, or the board beside its record where the window is wide enough. */
+
+.match {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  max-width: 624px;
+  margin: 0 auto;
+  padding: 12px max(8px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+}
+
+.match h1 {
+  padding-inline: 8px;
+  font-family: var(--kai);
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+@media (min-width: 900px) and (min-height: 560px) and (min-aspect-ratio: 1) {
+  .match {
+    /* Limited by the window's height, and by the width left beside the 300px record. */
+    --board-height: min(100dvh - 64px, (94vw - 370px) / (var(--board-ratio)), 860px);
+    grid-template-columns: calc(var(--board-height) * (var(--board-ratio))) minmax(300px, 420px);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    column-gap: clamp(32px, 6vw, 84px);
+    row-gap: 20px;
+    justify-content: center;
+    max-width: none;
+    height: calc(var(--board-height) + 64px);
+    padding: 32px;
+  }
+
+  .match > * {
+    grid-column: 2;
+  }
+
+  .match > .board {
+    width: 100%;
+    grid-column: 1;
+    grid-row: 1 / -1;
+  }
+
+  .match > .player:nth-of-type(1) {
+    grid-row: 2;
+  }
+
+  .match > .record {
+    grid-row: 3;
+  }
+
+  .match > .player ~ .player {
+    grid-row: 4;
+  }
+
+  .match > .actions {
+    grid-row: 5;
+  }
+
+  .match h1 {
+    padding: 0;
+    font-size: 2.75rem;
+  }
+}
+
+/* Board */
+
+.board {
+  display: block;
+  justify-self: center;
+  width: min(100%, (100dvh - 16px) * (var(--board-ratio)));
+  height: auto;
+  border: 3px solid var(--brass);
+  border-radius: 4px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.board-stone {
+  fill: var(--stone);
+}
+
+.board-grid {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.river,
+.piece-glyph {
+  font-family: var(--kai);
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.river {
+  fill: var(--muted);
+  font-size: 32px;
+  letter-spacing: 0.3em;
+}
+
+/* Drawn above the pieces, which often stand on the river's banks. */
+.announcement {
+  fill: var(--red);
+  stroke: var(--stone);
+  stroke-width: 12;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 50px;
+  pointer-events: none;
+  animation: announce 320ms ease-out;
+}
+
+.announcement.is-brief {
+  animation:
+    announce 320ms ease-out,
+    withdraw 300ms ease-in 1400ms forwards;
+}
+
+@keyframes announce {
+  from {
+    opacity: 0;
+    letter-spacing: 1em;
+  }
+}
+
+@keyframes withdraw {
+  to {
+    opacity: 0;
+  }
+}
+
+.last-move {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 3;
+}
+
+.piece {
+  transition: transform 180ms ease-out;
+  pointer-events: none;
+}
+
+.piece.is-dragged {
+  transition: none;
+}
+
+.piece-shadow {
+  fill: var(--ink);
+  opacity: 0.3;
+}
+
+.is-dragged .piece-shadow {
+  opacity: 0.2;
+  transform: translateY(6px);
+}
+
+.piece-body {
+  fill: var(--wood);
+  stroke: var(--wood-edge);
+  stroke-width: 2;
+}
+
+.is-selected .piece-body,
+.is-dragged .piece-body {
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+
+.piece-ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.piece-glyph {
+  fill: currentColor;
+  font-size: 34px;
+}
+
+.piece-red {
+  color: var(--red);
+}
+
+.piece-black {
+  color: var(--black);
+}
+
+.hint {
+  fill: var(--ink);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.hint-capture {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 4;
+  stroke-dasharray: 10 6;
+  pointer-events: none;
+}
+
+.hit {
+  fill: transparent;
+}
+
+.hit.is-actionable {
+  cursor: pointer;
+}
+
+.hit:focus {
+  outline: none;
+}
+
+.hit:focus-visible {
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+
+/* Players and record */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.player {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 14px;
+  align-items: center;
+  padding-inline: 8px;
+}
+
+.player-seal {
+  display: grid;
+  grid-row: 1 / 3;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--wood-edge);
+  border-radius: 50%;
+  background: var(--wood);
+  font-family: var(--kai);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.player-red .player-seal {
+  color: var(--red);
+}
+
+.player-black .player-seal {
+  color: var(--black);
+}
+
+.player.is-active .player-seal {
+  outline: 3px solid var(--brass);
+  outline-offset: 2px;
+}
+
+.player-name {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.player-note {
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+.record {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px 8px;
+  border-block: 2px solid var(--brass);
+}
+
+.status {
+  font-weight: 600;
+}
+
+.status.is-urgent {
+  color: var(--red);
+}
+
+.moves {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.moves-empty {
+  color: var(--muted);
+}
+
+.moves ol {
+  max-height: 9rem;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.moves li {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr 1fr;
+  font-variant-numeric: tabular-nums;
+}
+
+.move-number {
+  color: var(--muted);
+}
+
+.move-red {
+  color: var(--red);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-inline: 8px;
+}
+
+button {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  background: var(--stone);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: #f3f6f2;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button.is-primary {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
+button.is-primary:hover {
+  background: #28504a;
+}
+
+@media (min-width: 900px) and (min-height: 560px) and (min-aspect-ratio: 1) {
+  .player,
+  .actions,
+  .record {
+    padding-inline: 0;
+  }
+
+  .moves ol {
+    max-height: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .piece {
+    transition: none;
+  }
+
+  .announcement {
+    animation: none;
+  }
+
+  .announcement.is-brief {
+    animation: withdraw 1ms 1400ms forwards;
+  }
+}
