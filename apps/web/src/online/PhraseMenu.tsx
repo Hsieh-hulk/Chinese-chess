@@ -1,8 +1,6 @@
 import { PLAYER_PHRASES, type PlayerPhrase } from '@xiangqi/protocol';
 import { useState } from 'react';
-
-/** On a narrow screen the menu opens below the fold, so bring it into view. */
-const reveal = (menu: HTMLDivElement | null) => menu?.scrollIntoView?.({ block: 'nearest' });
+import { reveal } from './reveal.ts';
 
 /** Opens the phrases a player can say to the opponent. */
 export function PhraseMenu({ onSay }: { onSay: (phrase: PlayerPhrase) => void }) {

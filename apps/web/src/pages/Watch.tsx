@@ -8,6 +8,7 @@ import { MoveList } from '../MoveList.tsx';
 import type { Connection, RequestError } from '../online/connection.ts';
 import { errorMessage } from '../online/errors.ts';
 import { OnlinePlayer } from '../online/OnlinePlayer.tsx';
+import { reveal } from '../online/reveal.ts';
 import { RETRY_MS, TEMPORARY } from '../online/roomClient.ts';
 import { syncGame } from '../online/syncGame.ts';
 import { useMatchSounds, type PlayCue } from '../online/useMatchSounds.ts';
@@ -105,6 +106,7 @@ export function Watch({ connection, code, playCue }: WatchProps) {
   const settings = useBoardSettings();
   const [isBarrageOff, toggleBarrage] = useStoredFlag('xiangqi-no-barrage');
   const now = useNow(watched?.room.status === 'playing');
+  const [isPhrasesOpen, setIsPhrasesOpen] = useState(false);
   const game = watched?.game ?? null;
   const isOver = watched?.room.status === 'finished';
   useMatchSounds(game, isOver, settings.muted ? undefined : playCue);
@@ -126,7 +128,7 @@ export function Watch({ connection, code, playCue }: WatchProps) {
   const inCheck = !isOver && latest?.check === true;
   const serverNow = now + watched.clockOffset;
   return (
-    <main className="match">
+    <main className="match match-watch">
       <h1><Link to="/">象棋</Link></h1>
       <OnlinePlayer room={room} side={opponentOf(bottomSide)} serverNow={serverNow} />
       <div className="board-frame">
@@ -151,9 +153,34 @@ export function Watch({ connection, code, playCue }: WatchProps) {
         <MoveList history={watched.game.history} />
       </section>
       <div className="actions">
-        {(Object.keys(WATCHER_PHRASES) as WatcherPhrase[]).map((phrase) => (
-          <button key={phrase} type="button" onClick={() => void say(phrase)}>{WATCHER_PHRASES[phrase]}</button>
-        ))}
+        {/* Phones have no room for every phrase, so there they open from this button. */}
+        <button
+          type="button"
+          className="phrase-toggle"
+          aria-expanded={isPhrasesOpen}
+          onClick={() => setIsPhrasesOpen(!isPhrasesOpen)}
+        >
+          發彈幕
+        </button>
+        <div
+          ref={isPhrasesOpen ? reveal : undefined}
+          className={isPhrasesOpen ? 'watch-phrases phrases' : 'watch-phrases'}
+          role="group"
+          aria-label="快捷用語"
+        >
+          {(Object.keys(WATCHER_PHRASES) as WatcherPhrase[]).map((phrase) => (
+            <button
+              key={phrase}
+              type="button"
+              onClick={() => {
+                setIsPhrasesOpen(false);
+                void say(phrase);
+              }}
+            >
+              {WATCHER_PHRASES[phrase]}
+            </button>
+          ))}
+        </div>
         <SettingsButtons settings={settings} canMove={false} />
         <button type="button" onClick={toggleBarrage}>{isBarrageOff ? '開啟彈幕' : '關閉彈幕'}</button>
       </div>

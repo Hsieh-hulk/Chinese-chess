@@ -494,6 +494,39 @@ button.is-primary:hover:not(:disabled),
   border-top: 2px solid var(--brass);
 }
 
+.watch-phrases:not(.phrases) {
+  display: none;
+}
+
+/* A shorter record and tighter buttons keep a watcher's controls on a phone's screen. */
+.match-watch .moves ol {
+  max-height: 4.5rem;
+}
+
+.match-watch .actions button {
+  padding-inline: 10px;
+}
+
+/* Where the window is wide enough there is room to show every phrase at once. */
+@media (min-width: 900px) and (min-height: 560px) and (min-aspect-ratio: 1) {
+  .phrase-toggle {
+    display: none;
+  }
+
+  .watch-phrases,
+  .watch-phrases:not(.phrases) {
+    display: contents;
+  }
+
+  .match-watch .moves ol {
+    max-height: none;
+  }
+
+  .match-watch .actions button {
+    padding-inline: 16px;
+  }
+}
+
 .spoken {
   align-self: start;
   padding: 6px 12px;

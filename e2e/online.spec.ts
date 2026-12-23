@@ -119,6 +119,33 @@ test('the phrases open where the player can see them', async ({ browser, isMobil
   await expect(phrases).toBeInViewport({ ratio: 1 });
 });
 
+test('a watcher on a phone reaches every control without scrolling', async ({ browser, isMobile, page }) => {
+  test.skip(!isMobile, 'phones only');
+  const { red, black, link } = await startMatch(browser, isMobile);
+  // Enough moves to fill the record, which is what pushes the controls down.
+  const moves = [
+    ['紅方炮 h2', 'e2'], ['黑方馬 h9', 'g7'], ['紅方傌 h0', 'g2'], ['黑方馬 b9', 'c7'], ['紅方俥 i0', 'h0'],
+    ['黑方車 a9', 'b9'], ['紅方傌 b0', 'c2'], ['黑方車 i9', 'i8'], ['紅方俥 a0', 'b0'], ['黑方卒 c6', 'c5'],
+  ] as const;
+  for (const [i, [piece, target]] of moves.entries()) {
+    const player = i % 2 ? black : red;
+    await expect(status(player.page)).toContainText('輪到你走棋');
+    await play(player.page, piece, target);
+  }
+  await page.goto(link.replace('/room/', '/watch/'));
+  await expect(record(page)).toContainText('卒3進1');
+
+  const controls = page.locator('.actions button:visible');
+  for (const control of await controls.all()) await expect(control).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  await square(page, '發彈幕').click();
+  // Scrolling lands on fractions of a pixel.
+  await expect(page.getByRole('group', { name: '快捷用語' })).toBeInViewport({ ratio: 0.99 });
+  await square(page, '加油！').click();
+  await expect(page.getByRole('group', { name: '快捷用語' })).toBeHidden();
+});
+
 test('a player who strays to the lobby finds the way back', async ({ browser, isMobile }) => {
   const { black } = await startMatch(browser, isMobile);
   await black.page.goto('/');
