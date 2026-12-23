@@ -41,6 +41,7 @@ test('two players are matched, rated, and can review the game', async ({ browser
 
   await red.goto('/me');
   await expect(red.getByText('1220')).toBeVisible();
+  await expect(red.getByText('勝負和只計算排位賽。')).toBeVisible();
   await expect(red.getByRole('list', { name: '對局紀錄' })).toContainText('積分 +20');
 });
 

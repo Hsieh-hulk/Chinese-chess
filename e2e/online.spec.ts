@@ -112,6 +112,13 @@ test('a third visitor may watch, and a wrong code is explained', async ({ browse
   await expect(page.getByText(/找不到這個房間/)).toBeVisible();
 });
 
+test('the phrases open where the player can see them', async ({ browser, isMobile }) => {
+  const { red } = await startMatch(browser, isMobile);
+  await square(red.page, '說句話').click();
+  const phrases = red.page.getByRole('group', { name: '快捷用語' });
+  await expect(phrases).toBeInViewport({ ratio: 1 });
+});
+
 test('a player who strays to the lobby finds the way back', async ({ browser, isMobile }) => {
   const { black } = await startMatch(browser, isMobile);
   await black.page.goto('/');

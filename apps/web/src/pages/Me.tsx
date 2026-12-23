@@ -148,6 +148,7 @@ function Profile({ connection, onChange }: { connection: Connection; onChange: (
           </div>
         ))}
       </dl>
+      <p>勝負和只計算排位賽。</p>
       <Account connection={connection} profile={profile} onChange={onChange} />
     </>
   );
