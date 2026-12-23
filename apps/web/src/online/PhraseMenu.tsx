@@ -15,7 +15,7 @@ export function PhraseMenu({ onSay }: { onSay: (phrase: PlayerPhrase) => void })
     <>
       <button type="button" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>說句話</button>
       {isOpen && (
-        <div ref={reveal} className="phrases"role="group" aria-label="快捷用語">
+        <div ref={reveal} className="phrases" role="group" aria-label="快捷用語">
           {(Object.keys(PLAYER_PHRASES) as PlayerPhrase[]).map((phrase) => (
             <button key={phrase} type="button" onClick={() => say(phrase)}>{PLAYER_PHRASES[phrase]}</button>
           ))}
