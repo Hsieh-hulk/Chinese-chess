@@ -59,6 +59,15 @@ describe('home', () => {
     expect(window.location.pathname).toBe('/room/884920');
   });
 
+  test('playing xiangqi on this device is offered under its own heading, above dark chess', () => {
+    render(<App connection={createFakeConnection({}).connection} />);
+    const heading = screen.getByRole('heading', { level: 2, name: '象棋' });
+    const section = within(heading.closest('section')!);
+    expect(section.getByRole('link', { name: '和電腦下棋' }).getAttribute('href')).toBe('/computer');
+    expect(section.getByRole('link', { name: '同一台裝置雙人對弈' }).getAttribute('href')).toBe('/local');
+    expect(heading.compareDocumentPosition(screen.getByRole('heading', { name: '暗棋' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   test('a room created too late is given back instead of interrupting', async () => {
     let answer!: (reply: { ok: true; code: string }) => void;
     const fake = createFakeConnection({ 'room:create': () => new Promise((resolve) => (answer = resolve)) });

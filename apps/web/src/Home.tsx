@@ -127,6 +127,14 @@ export function Home({ connection }: { connection: Connection }) {
         <Link to="/ranked" className="button is-primary">開始配對</Link>
       </section>
       <section>
+        <h2>象棋</h2>
+        <p>和電腦對戰，或兩人輪流使用同一台裝置。不計積分。</p>
+        <div className="join-row">
+          <Link to="/computer" className="button is-primary">和電腦下棋</Link>
+          <Link to="/local" className="button">同一台裝置雙人對弈</Link>
+        </div>
+      </section>
+      <section>
         <h2>暗棋</h2>
         <p>半張棋盤，32 枚棋子全部蓋住。第一次翻子決定雙方顏色。</p>
         <div className="join-row">
@@ -138,9 +146,7 @@ export function Home({ connection }: { connection: Connection }) {
       <JoinRoom />
       <div className="actions">
         <Link to="/watch" className="button">觀戰</Link>
-        <Link to="/computer" className="button">和電腦下棋</Link>
         <Link to="/me" className="button">我的戰績</Link>
-        <Link to="/local" className="button">同一台裝置雙人對弈</Link>
         <Link to="/privacy" className="button">隱私說明</Link>
       </div>
     </main>
