@@ -32,10 +32,17 @@ export function useBoardSettings(): BoardSettings {
   return { turned, muted, confirmMoves, toggleTurned: () => setTurned(!turned), toggleMuted, toggleConfirm };
 }
 
-export function SettingsButtons({ settings, canMove = true }: { settings: BoardSettings; canMove?: boolean }) {
+interface SettingsButtonsProps {
+  readonly settings: BoardSettings;
+  readonly canMove?: boolean;
+  /** Off for dark chess, where neither player has an end of the board. */
+  readonly canTurn?: boolean;
+}
+
+export function SettingsButtons({ settings, canMove = true, canTurn = true }: SettingsButtonsProps) {
   return (
     <>
-      <button type="button" onClick={settings.toggleTurned}>翻轉棋盤</button>
+      {canTurn && <button type="button" onClick={settings.toggleTurned}>翻轉棋盤</button>}
       <button type="button" onClick={settings.toggleMuted}>{settings.muted ? '開啟音效' : '關閉音效'}</button>
       {canMove && (
         <button type="button" onClick={settings.toggleConfirm}>

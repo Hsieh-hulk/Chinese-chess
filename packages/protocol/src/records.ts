@@ -1,5 +1,6 @@
 import type { Side } from '@xiangqi/rules';
 import type { MatchResult } from './messages.ts';
+import type { Variant } from './options.ts';
 
 export interface ProfileView {
   readonly name: string;
@@ -21,6 +22,7 @@ export interface MatchPlayerView {
 
 export interface MatchSummary {
   readonly id: string;
+  readonly variant: Variant;
   readonly ranked: boolean;
   /** The side the reader played, or null for somebody else's match. */
   readonly you: Side | null;

@@ -50,14 +50,17 @@ function gridPath(): string {
 
 const GRID = gridPath();
 
-export const BoardSurface = memo(function BoardSurface() {
+/** A stone top with lines on it. A smaller board simply cuts the stone off. */
+export const StoneSurface = memo(function StoneSurface({ grid }: { grid: string }) {
   return (
     <g aria-hidden="true">
       <rect className="board-stone" width={VIEW_WIDTH} height={VIEW_HEIGHT} />
       {FLECKS.map((fleck, i) => (
         <polygon key={i} points={fleck.points} fill={fleck.color} />
       ))}
-      <path className="board-grid" d={GRID} />
+      <path className="board-grid" d={grid} />
     </g>
   );
 });
+
+export const BoardSurface = () => <StoneSurface grid={GRID} />;

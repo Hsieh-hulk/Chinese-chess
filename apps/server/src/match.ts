@@ -1,14 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import {
-  chargeTurn, newClock, turnAllowance,
+  chargeTurn, newClock, turnAllowance, VARIANTS,
   type Clock, type ErrorCode, type MatchResult, type Offer, type OfferKind, type PlayerView, type RoomSnapshot,
-  type TimeControl, type WatchSnapshot,
+  type TimeControl, type Variant, type WatchSnapshot,
 } from '@xiangqi/protocol';
-import {
-  createGame, formatMove, opponentOf, parseMove, playMove, replayGame, START_FEN, undoMoves, type Game, type Side,
-} from '@xiangqi/rules';
+import { formatDeal, opponentOf, type Side } from '@xiangqi/rules';
 import { z } from 'zod';
 import type { RatingChange } from './rating.ts';
+import { newTable, playOn, recordOf, restoreTable, takeBack, type Table } from './table.ts';
 
 const MINUTE = 60_000;
 export const GRACE_MS = MINUTE;
@@ -34,14 +33,13 @@ export interface Seat extends Player {
 
 type BySide<T> = Readonly<Record<Side, T>>;
 
-export interface Room {
+interface RoomState {
   readonly code: string;
   readonly matchId: string;
   readonly ranked: boolean;
   readonly status: RoomSnapshot['status'];
   readonly control: TimeControl;
   readonly seats: BySide<Seat | null>;
-  readonly game: Game;
   readonly clocks: BySide<Clock>;
   readonly startedAt: number;
   readonly turnStartedAt: number;
@@ -58,6 +56,8 @@ export interface Room {
   readonly ratingChange: RatingChange | null;
 }
 
+export type Room = RoomState & Table;
+
 export type Transition = { readonly ok: true; readonly room: Room } | { readonly ok: false; readonly error: ErrorCode };
 
 const ok = (room: Room): Transition => ({ ok: true, room });
@@ -71,9 +71,9 @@ const timeControl = (mainMinutes: number): TimeControl => ({
   mainMs: mainMinutes * MINUTE, stepMs: STEP_MS, byoyomiMs: BYOYOMI_MS, periods: BYOYOMI_PERIODS,
 });
 
-const freshBoard = (control: TimeControl) => ({
+const freshBoard = (control: TimeControl, variant: Variant) => ({
+  ...newTable(variant),
   matchId: randomUUID(),
-  game: createGame(),
   clocks: { red: newClock(control), black: newClock(control) },
   thinkTimes: [],
   offer: null,
@@ -89,6 +89,7 @@ export function createRoom(options: {
   host: Player;
   hostSide: Side;
   mainMinutes: number;
+  variant?: Variant | undefined;
   now: number;
 }): Room {
   const control = timeControl(options.mainMinutes);
@@ -102,7 +103,7 @@ export function createRoom(options: {
     startedAt: options.now,
     turnStartedAt: options.now,
     offersMade: 0,
-    ...freshBoard(control),
+    ...freshBoard(control, options.variant ?? 'xiangqi'),
   };
 }
 
@@ -124,7 +125,7 @@ export function createRankedRoom(options: { code: string; red: Contender; black:
     startedAt: options.now,
     turnStartedAt: options.now,
     offersMade: 0,
-    ...freshBoard(control),
+    ...freshBoard(control, 'xiangqi'),
   };
 }
 
@@ -185,17 +186,16 @@ export function move(room: Room, side: Side, { move: text, clientSeq, ply }: Mov
   const current = tick(room, now);
   if (current?.status !== 'playing') return current ? ok(current) : fail('room-not-found');
 
-  const parsed = parseMove(text);
-  const outcome = parsed && playMove(room.game, parsed);
-  if (!outcome?.ok) return fail('illegal-move');
+  const table = playOn(room, text);
+  if (!table) return fail('illegal-move');
 
   const played: Room = {
     ...updateSeat(stopClock(room, now), side, { lastSeq: clientSeq }),
-    game: outcome.game,
+    ...table,
     thinkTimes: [...room.thinkTimes, Math.max(0, now - room.turnStartedAt)],
     offer: null,
   };
-  return ok(outcome.game.result ? finish(played, outcome.game.result, now) : played);
+  return ok(table.game.result ? finish(played, table.game.result, now) : played);
 }
 
 export function resign(room: Room, side: Side, now: number): Transition {
@@ -218,6 +218,7 @@ export function offer(room: Room, side: Side, kind: OfferKind, now: number): Tra
   if (kind === 'rematch' && room.status !== 'finished') return fail('not-finished');
   if (kind !== 'rematch' && room.status !== 'playing') return fail('not-playing');
   if (room.ranked && kind !== 'draw') return fail('not-in-ranked');
+  if (room.variant === 'dark' && kind === 'undo') return fail('not-in-dark');
   // Both sides asking for the same thing is an agreement.
   if (room.offer?.kind === kind && room.offer.from !== side && kind !== 'undo') {
     return answer(room, side, room.offer.id, true, now);
@@ -235,13 +236,13 @@ export function offer(room: Room, side: Side, kind: OfferKind, now: number): Tra
 function accept(room: Room, { kind, from }: Offer, now: number): Room {
   if (kind === 'draw') return finish(room, { winner: null, reason: 'agreement' }, now);
   if (kind === 'undo') {
-    const game = undoMoves(room.game, pliesToUndo(room, from));
-    const thinkTimes = room.thinkTimes.slice(0, game.history.length);
-    return { ...stopClock(room, now), game, thinkTimes, offer: null, declined: { red: null, black: null } };
+    const table = takeBack(room, pliesToUndo(room, from));
+    const thinkTimes = room.thinkTimes.slice(0, table.game.history.length);
+    return { ...stopClock(room, now), ...table, thinkTimes, offer: null, declined: { red: null, black: null } };
   }
   return {
     ...room,
-    ...freshBoard(room.control),
+    ...freshBoard(room.control, room.variant),
     status: 'playing',
     seats: restartGrace({ red: room.seats.black, black: room.seats.red }, now),
     startedAt: now,
@@ -307,6 +308,7 @@ function playerView(room: Room, side: Side): PlayerView | null {
 export const watchSnapshot = (room: Room, watchers: number, now: number): WatchSnapshot => ({
   code: room.code,
   matchId: room.matchId,
+  variant: room.variant,
   ranked: room.ranked,
   status: room.status,
   players: { red: playerView(room, 'red'), black: playerView(room, 'black') },
@@ -314,7 +316,7 @@ export const watchSnapshot = (room: Room, watchers: number, now: number): WatchS
   clocks: room.clocks,
   turnStartedAt: room.turnStartedAt,
   serverNow: now,
-  moves: room.game.history.map((entry) => formatMove(entry.move)),
+  moves: recordOf(room),
   result: room.result,
   ratingChange: room.ratingChange,
   watchers,
@@ -335,6 +337,9 @@ const offerKind = z.enum(['draw', 'undo', 'rematch']);
 const savedRoom = z.object({
   code: z.string(),
   matchId: z.string(),
+  // Rooms saved by an older server have neither.
+  variant: z.enum(VARIANTS).default('xiangqi'),
+  deal: z.string().nullable().default(null),
   ranked: z.boolean(),
   startedAt: z.number(),
   recorded: z.boolean(),
@@ -356,7 +361,7 @@ const savedRoom = z.object({
     winner: sideSchema.nullable(),
     reason: z.enum([
       'checkmate', 'stalemate', 'perpetual-check', 'perpetual-chase', 'repetition', 'move-limit',
-      'insufficient-material', 'timeout', 'resign', 'agreement', 'abandoned',
+      'insufficient-material', 'all-captured', 'idle-limit', 'timeout', 'resign', 'agreement', 'abandoned',
     ]),
   }).nullable(),
   finishedAt: z.number().nullable(),
@@ -364,7 +369,7 @@ const savedRoom = z.object({
 
 export function serialize(room: Room): string {
   // The schema keeps exactly what `restore` needs; the game itself is stored as its moves.
-  return JSON.stringify(savedRoom.parse({ ...room, moves: room.game.history.map((entry) => formatMove(entry.move)) }));
+  return JSON.stringify(savedRoom.parse({ ...room, moves: recordOf(room), deal: room.deal && formatDeal(room.deal) }));
 }
 
 /**
@@ -372,12 +377,12 @@ export function serialize(room: Room): string {
  * fault, so the running turn and every absence start again from `now`.
  */
 export function restore(text: string, now: number): Room {
-  const { moves, seats, ...saved } = savedRoom.parse(JSON.parse(text));
+  const { moves, seats, variant, deal, ...saved } = savedRoom.parse(JSON.parse(text));
   const absent = (seat: Seat | null) => seat && { ...seat, disconnectedAt: now };
   return {
     ...saved,
     seats: { red: absent(seats.red), black: absent(seats.black) },
-    game: replayGame(START_FEN, moves),
+    ...restoreTable(variant, moves, deal),
     turnStartedAt: now,
   };
 }

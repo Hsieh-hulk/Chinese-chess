@@ -1,6 +1,6 @@
 import type { RoomSnapshot } from '@xiangqi/protocol';
 import { useState } from 'react';
-import { SIDE_NAMES } from '../labels.ts';
+import { SEAT_NAMES, SIDE_NAMES } from '../labels.ts';
 import { Link } from '../router.tsx';
 
 const describeControl = ({ mainMs, stepMs, byoyomiMs, periods }: RoomSnapshot['control']): string =>
@@ -32,7 +32,10 @@ export function WaitingRoom({ room }: { room: RoomSnapshot }) {
         <Link to="/" className="button">離開房間</Link>
       </div>
       {copied === 'failed' && <p role="alert" className="notice">無法自動複製，請手動複製：{link}</p>}
-      <p className="room-terms">你執{SIDE_NAMES[room.you]}。{describeControl(room.control)}。</p>
+      <p className="room-terms">
+        {room.variant === 'dark' ? `暗棋，你${SEAT_NAMES[room.you]}。` : `你執${SIDE_NAMES[room.you]}。`}
+        {describeControl(room.control)}。
+      </p>
     </main>
   );
 }

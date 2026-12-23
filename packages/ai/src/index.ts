@@ -52,3 +52,5 @@ export function chooseMove(game: Game, level: Level, options: ChooseOptions = {}
   const move = pick(ranked, margin, options.random ?? Math.random);
   return { from: fromOf(move), to: toOf(move) };
 }
+
+export { chooseDarkRequest } from './dark.ts';

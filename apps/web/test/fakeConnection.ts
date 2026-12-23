@@ -8,6 +8,7 @@ export function snapshot(change: Partial<RoomSnapshot> = {}): RoomSnapshot {
     code: '884920',
     watchers: 0,
     matchId: '7d4b8c9e-2f8e-4d4e-9c55-0f7a7a3b8f00',
+    variant: 'xiangqi',
     ranked: false,
     ratingChange: null,
     status: 'playing',

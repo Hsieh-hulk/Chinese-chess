@@ -1,9 +1,10 @@
-import { MAIN_MINUTES, type ClientPayload } from '@xiangqi/protocol';
+import { MAIN_MINUTES, VARIANTS, type ClientPayload } from '@xiangqi/protocol';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Choice } from './Choice.tsx';
 import { readActiveRoom } from './online/activeRoom.ts';
 import type { Connection, RequestError } from './online/connection.ts';
 import { errorMessage } from './online/errors.ts';
+import { GAME_NAMES } from './played.ts';
 import { Link, navigate } from './router.tsx';
 
 type RoomOptions = ClientPayload<'room:create'>;
@@ -11,6 +12,12 @@ type RoomOptions = ClientPayload<'room:create'>;
 const SIDES: readonly { readonly value: RoomOptions['side']; readonly label: string }[] = [
   { value: 'red', label: '紅方' },
   { value: 'black', label: '黑方' },
+  { value: 'random', label: '隨機' },
+];
+/** Colours in dark chess come from the first flip, so there one chooses who begins. */
+const SEATS: typeof SIDES = [
+  { value: 'red', label: '先手' },
+  { value: 'black', label: '後手' },
   { value: 'random', label: '隨機' },
 ];
 
@@ -44,6 +51,13 @@ function CreateRoom({ connection }: { connection: Connection }) {
     <form onSubmit={(event) => void create(event)}>
       <h2>和朋友下棋</h2>
       <Choice
+        legend="玩法"
+        name="variant"
+        options={VARIANTS.map((variant) => ({ value: variant, label: GAME_NAMES[variant] }))}
+        value={options.variant ?? 'xiangqi'}
+        onChange={(variant) => setOptions({ ...options, variant })}
+      />
+      <Choice
         legend="每方局時"
         name="mainMinutes"
         options={MAIN_MINUTES.map((minutes) => ({ value: minutes, label: `${minutes} 分` }))}
@@ -51,9 +65,9 @@ function CreateRoom({ connection }: { connection: Connection }) {
         onChange={(mainMinutes) => setOptions({ ...options, mainMinutes })}
       />
       <Choice
-        legend="我執"
+        legend={options.variant === 'dark' ? '順序' : '我執'}
         name="side"
-        options={SIDES}
+        options={options.variant === 'dark' ? SEATS : SIDES}
         value={options.side}
         onChange={(side) => setOptions({ ...options, side })}
       />
@@ -111,6 +125,14 @@ export function Home({ connection }: { connection: Connection }) {
         <h2>排位賽</h2>
         <p>依實力自動配對，勝負會改變積分。</p>
         <Link to="/ranked" className="button is-primary">開始配對</Link>
+      </section>
+      <section>
+        <h2>暗棋</h2>
+        <p>半張棋盤，32 枚棋子全部蓋住。第一次翻子決定雙方顏色。</p>
+        <div className="join-row">
+          <Link to="/dark/computer" className="button is-primary">和電腦玩暗棋</Link>
+          <Link to="/dark" className="button">同一台裝置玩暗棋</Link>
+        </div>
       </section>
       <CreateRoom connection={connection} />
       <JoinRoom />

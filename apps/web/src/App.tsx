@@ -1,3 +1,5 @@
+import { DarkComputerPage } from './dark/DarkComputerPage.tsx';
+import { DarkLocalGame } from './dark/DarkLocalGame.tsx';
 import { Home } from './Home.tsx';
 import { LocalGame } from './LocalGame.tsx';
 import type { Connection } from './online/connection.ts';
@@ -26,6 +28,10 @@ export function App({ connection, playCue }: AppProps) {
       return <OnlineRoom key={route.code} connection={connection} code={route.code} playCue={playCue} />;
     case 'computer':
       return <ComputerPage playCue={playCue} />;
+    case 'dark':
+      return <DarkLocalGame playCue={playCue} />;
+    case 'dark-computer':
+      return <DarkComputerPage playCue={playCue} />;
     case 'privacy':
       return <Privacy />;
     case 'ranked':

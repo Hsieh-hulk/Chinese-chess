@@ -1,14 +1,26 @@
-import type { HistoryEntry } from '@xiangqi/rules';
+import type { Side } from '@xiangqi/rules';
 import { useEffect, useRef } from 'react';
 
+/** A move as it appears in the record. */
+export interface NotedMove {
+  readonly side: Side;
+  /** Colour of the mover's pieces, where that is not the side. */
+  readonly color?: Side;
+  readonly notation: string;
+}
+
+export const DARK_HINT = '點一下蓋住的棋子就會翻開。翻開後，點選自己的棋子，再點選要走到的位置。';
+
 interface MoveListProps {
-  readonly history: readonly HistoryEntry[];
+  readonly history: readonly NotedMove[];
+  /** Tells how to begin, while nothing has been played. */
+  readonly hint?: string;
   /** With `onSelect`, every move is a button and `current` marks how many have been played. */
   readonly current?: number;
   readonly onSelect?: (ply: number) => void;
 }
 
-export function MoveList({ history, current, onSelect }: MoveListProps) {
+export function MoveList({ history, hint = '紅方先行。點選棋子，再點選要走到的位置。', current, onSelect }: MoveListProps) {
   const listRef = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
@@ -27,14 +39,14 @@ export function MoveList({ history, current, onSelect }: MoveListProps) {
 
   return (
     <div className="moves">
-      {history.length === 0 && <p className="moves-empty">紅方先行。點選棋子，再點選要走到的位置。</p>}
+      {history.length === 0 && <p className="moves-empty">{hint}</p>}
       <ol ref={listRef} aria-label="棋譜" tabIndex={0}>
         {rounds.map((round, i) => (
           <li key={i}>
             <span className="move-number">{i + 1}</span>
             {round.map((entry, side) => {
               const ply = i * 2 + side + 1 - offset;
-              const className = entry ? `move-${entry.side}` : undefined;
+              const className = entry ? `move-${entry.color ?? entry.side}` : undefined;
               return entry && onSelect ? (
                 <button
                   key={side}

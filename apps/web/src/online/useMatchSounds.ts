@@ -1,11 +1,10 @@
-import type { Game } from '@xiangqi/rules';
 import { useEffect, useRef } from 'react';
-import { cueFor, type Cue } from '../sound/cues.ts';
+import { cueFor, type Audible, type Cue } from '../sound/cues.ts';
 
 export type PlayCue = ((cue: Cue) => void) | undefined;
 
 /** Plays a sound whenever the game has moved on, whoever caused it. Null while still loading. */
-export function useMatchSounds(game: Game | null, isOver: boolean, playCue: PlayCue): void {
+export function useMatchSounds(game: Audible | null, isOver: boolean, playCue: PlayCue): void {
   const heard = useRef<{ plies: number; isOver: boolean } | null>(null);
   useEffect(() => {
     if (!game) return;

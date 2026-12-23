@@ -1,10 +1,11 @@
 import { randomInt } from 'node:crypto';
 import type { ClientPayload, ErrorCode, OfferKind } from '@xiangqi/protocol';
-import { formatMove, type Side } from '@xiangqi/rules';
+import type { Side } from '@xiangqi/rules';
 import * as match from './match.ts';
 import type { Contender, MoveAttempt, Player, Room, Transition } from './match.ts';
 import type { FinishedMatch, Records } from './records.ts';
 import type { RoomStore } from './roomStore.ts';
+import { recordOf } from './table.ts';
 
 const CODE_LIMIT = 1_000_000;
 const MAX_ACTIVE_GAMES = 3;
@@ -47,10 +48,11 @@ const toPlayer = ({ playerId, name }: Player): Player => ({ playerId, name });
 function unrecordedMatch(room: Room): FinishedMatch | null {
   const { red, black } = room.seats;
   if (room.recorded || !room.result || !red || !black) return null;
-  const moves = room.game.history.map((entry) => formatMove(entry.move));
+  const moves = recordOf(room);
   if (moves.length === 0 && !room.ranked) return null;
   return {
     id: room.matchId,
+    variant: room.variant,
     ranked: room.ranked,
     red: toPlayer(red),
     black: toPlayer(black),
@@ -80,14 +82,14 @@ export class RoomService {
     this.#options = options;
   }
 
-  create(host: Player, { mainMinutes, side }: ClientPayload<'room:create'>): Created {
+  create(host: Player, { mainMinutes, side, variant }: ClientPayload<'room:create'>): Created {
     if (this.isBusy(host)) return { ok: false, error: 'too-many-games' };
     for (const room of this.#rooms.values()) {
       if (room.status === 'waiting' && match.sideOf(room, host.playerId)) this.#commit(room.code, null);
     }
     const hostSide: Side = side === 'random' ? (randomInt(2) === 0 ? 'red' : 'black') : side;
     const code = this.#unusedCode();
-    this.#commit(code, match.createRoom({ code, host, hostSide, mainMinutes, now: Date.now() }));
+    this.#commit(code, match.createRoom({ code, host, hostSide, mainMinutes, variant, now: Date.now() }));
     return { ok: true, code };
   }
 

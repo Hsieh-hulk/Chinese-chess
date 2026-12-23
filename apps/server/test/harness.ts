@@ -28,6 +28,10 @@ export async function startHarness(options: Partial<ServerOptions> = {}) {
     clients,
     server,
     records,
+    /** How many matches are marked for review. */
+    async flagged(): Promise<number> {
+      return (await db.query('select 1 from matches where red_flagged or black_flagged')).length;
+    },
     async connect(token?: string): Promise<{ client: Client; token: string }> {
       const client: Client = io(url, { transports: ['websocket'], auth: { token }, reconnection: false, forceNew: true });
       clients.push(client);

@@ -1,7 +1,7 @@
 import type { MatchPage, MatchSummary, ProfileView } from '@xiangqi/protocol';
 import { opponentOf } from '@xiangqi/rules';
 import { useEffect, useRef, useState } from 'react';
-import { resultReason, SIDE_NAMES, signed } from '../labels.ts';
+import { resultReason, SEAT_NAMES, SIDE_NAMES, signed } from '../labels.ts';
 import { readActiveRoom } from '../online/activeRoom.ts';
 import type { Connection, RequestError } from '../online/connection.ts';
 import { errorMessage } from '../online/errors.ts';
@@ -22,7 +22,9 @@ function MatchItem({ match }: { match: MatchSummary }) {
     <li>
       <Link to={`/match/${match.id}`} className="match-item">
         <span className={outcome === '勝' ? 'match-outcome is-urgent' : 'match-outcome'}>{outcome}</span>
-        <span>執{SIDE_NAMES[side]}，對 {match[opponentOf(side)].name}</span>
+        <span>
+          {`${match.variant === 'dark' ? `暗棋${SEAT_NAMES[side]}` : `執${SIDE_NAMES[side]}`}，對 ${match[opponentOf(side)].name}`}
+        </span>
         <span className="match-details">
           {details.join('，')}，{new Date(match.endedAt).toLocaleDateString('zh-TW')}
         </span>

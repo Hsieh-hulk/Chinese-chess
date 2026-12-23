@@ -1,0 +1,225 @@
+// @vitest-environment jsdom
+import type { MatchSummary } from '@xiangqi/protocol';
+import { parseDarkRequest, parseDeal } from '@xiangqi/rules';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { App } from '../src/App.tsx';
+import type { DarkComputer } from '../src/computer/computer.ts';
+import { DarkComputerPage } from '../src/dark/DarkComputerPage.tsx';
+import { DarkLocalGame } from '../src/dark/DarkLocalGame.tsx';
+import { createFakeConnection, NOW, snapshot } from './fakeConnection.ts';
+
+/** a0 to h0 hold K A A B B R R N, a1 a red horse; the black pieces lie on ranks 2 and 3, a king on a2. */
+const DEAL = parseDeal('KAABBRRNNCCPPPPPkaabbrrnnccppppp');
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setInterval', 'clearInterval'] });
+  localStorage.clear();
+  window.history.replaceState(null, '', '/');
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const status = () => screen.getByRole('status').textContent;
+const record = () => within(screen.getByRole('list', { name: '棋譜' }));
+const flip = (square: string) => fireEvent.click(button(`蓋住的棋子 ${square}`));
+
+async function open(path: string, answers: Parameters<typeof createFakeConnection>[0] = {}) {
+  window.history.replaceState(null, '', path);
+  const fake = createFakeConnection(answers);
+  render(<App connection={fake.connection} />);
+  await act(async () => {});
+  return fake;
+}
+
+describe('home', () => {
+  test('leads to dark chess against the computer and on one device', async () => {
+    await open('/');
+    fireEvent.click(screen.getByRole('link', { name: '和電腦玩暗棋' }));
+    expect(screen.getByRole('heading', { name: '和電腦玩暗棋' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('link', { name: '回大廳' }));
+    fireEvent.click(screen.getByRole('link', { name: '同一台裝置玩暗棋' }));
+    expect(screen.getAllByRole('button', { name: /^蓋住的棋子/ })).toHaveLength(32);
+  });
+
+  test('a room can be opened for dark chess, where one chooses who begins', async () => {
+    const fake = await open('/', {
+      'room:create': () => ({ ok: true, code: '884920' }),
+      'room:join': () => ({ ok: true, room: snapshot({ status: 'waiting', variant: 'dark' }) }),
+    });
+    fireEvent.click(screen.getByRole('radio', { name: '暗棋' }));
+    fireEvent.click(screen.getByRole('radio', { name: '先手' }));
+    await act(async () => void fireEvent.click(button('建立房間')));
+    expect(fake.sent.find(({ name }) => name === 'room:create')?.payload).toEqual({ mainMinutes: 10, side: 'red', variant: 'dark' });
+    expect(await screen.findByText(/暗棋，你先手/)).toBeTruthy();
+  });
+});
+
+describe('on one device', () => {
+  const start = (playCue = vi.fn()) => {
+    render(<DarkLocalGame createDeal={() => DEAL} playCue={playCue} />);
+    return playCue;
+  };
+
+  test('the first flip decides the colours', () => {
+    start();
+    expect(status()).toContain('輪到先手');
+    flip('a2');
+    expect(record().getByText('a2 翻出將')).toBeTruthy();
+    expect(status()).toContain('輪到紅方');
+    expect(status()).toContain('還有 31 枚沒翻開');
+  });
+
+  test('a piece is moved by choosing it and then its target', () => {
+    const playCue = start();
+    for (const square of ['b0', 'a3', 'b1', 'a2']) flip(square);
+    // Red's cannon on b1 cannot take next to itself; the elephant on a3 and the king on a2 are black.
+    expect(screen.queryByRole('button', { name: /黑方將/ })).toBeNull();
+    fireEvent.click(button('紅方仕 b0'));
+    expect(screen.queryByRole('button', { name: /^走到/ })).toBeNull();
+    fireEvent.click(button('紅方仕 b0'));
+    flip('a1');
+    fireEvent.click(button('黑方將 a2'));
+    fireEvent.click(button('走到 a1，吃傌'));
+    expect(record().getByText('將 a2 吃傌 a1')).toBeTruthy();
+    expect(playCue).toHaveBeenLastCalledWith('capture');
+  });
+
+  test('with confirmation on, a flip takes a second tap', () => {
+    localStorage.setItem('xiangqi-confirm-moves', '1');
+    start();
+    flip('a0');
+    expect(status()).toContain('還有 32 枚');
+    fireEvent.click(button('確認翻開 a0'));
+    expect(status()).toContain('還有 31 枚');
+  });
+
+  test('flips cannot be taken back, but a new game can be started', () => {
+    start();
+    flip('a0');
+    expect(screen.queryByRole('button', { name: '悔棋' })).toBeNull();
+    fireEvent.click(button('新對局'));
+    fireEvent.click(button('放棄並重新開始'));
+    expect(status()).toContain('還有 32 枚');
+  });
+
+  test('a whole game can be played to its end', () => {
+    start();
+    const press = (pattern: RegExp, turn: number) => {
+      const found = screen.queryAllByRole('button', { name: pattern });
+      if (found.length > 0) fireEvent.click(found[turn % found.length]!);
+      return found.length > 0;
+    };
+    let turn = 0;
+    while (!screen.queryByRole('button', { name: '再來一局' })) {
+      turn += 1;
+      if (turn > 3_000) throw new Error('The game does not end');
+      if (press(/^走到 .*吃/, turn) || press(/^走到/, turn)) continue;
+      if (turn % 3 === 0 && press(/^蓋住的棋子/, turn)) continue;
+      if (!press(/^[紅黑]方/, turn)) press(/^蓋住的棋子/, turn);
+    }
+    expect(status()).toMatch(/獲勝|和棋/);
+    expect(screen.queryByRole('button', { name: /^(蓋住的棋子|走到|[紅黑]方)/ })).toBeNull();
+  }, 60_000);
+});
+
+describe('against the computer', () => {
+  function start(replies: string[], seat: string) {
+    const choose = vi.fn<DarkComputer['choose']>(async () => parseDarkRequest(replies.shift()!));
+    render(<DarkComputerPage createComputer={() => ({ choose, close: vi.fn() })} createDeal={() => DEAL} />);
+    fireEvent.click(screen.getByRole('radio', { name: '中等' }));
+    fireEvent.click(screen.getByRole('radio', { name: seat }));
+    fireEvent.click(button('開始對弈'));
+    return choose;
+  }
+
+  test('it answers at the chosen level, without being told what is face down', async () => {
+    const choose = start(['a2'], '先手');
+    flip('a0');
+    expect(status()).toContain('電腦思考中');
+    expect(screen.queryByRole('button', { name: /^蓋住的棋子/ })).toBeNull();
+    expect(await record().findByText('a2 翻出將')).toBeTruthy();
+    expect(choose.mock.calls[0]![1]).toBe('medium');
+    expect(choose.mock.calls[0]![0].position.board.filter((cell) => cell === 'hidden')).toHaveLength(31);
+    expect(JSON.stringify(choose.mock.calls[0])).not.toContain('deal');
+    expect(status()).toContain('輪到你');
+  });
+
+  test('it begins when the player goes second', async () => {
+    start(['a2'], '後手');
+    expect(await record().findByText('a2 翻出將')).toBeTruthy();
+  });
+});
+
+describe('online', () => {
+  const room = (change: Parameters<typeof snapshot>[0] = {}) => snapshot({ variant: 'dark', ...change });
+
+  test('a flip is asked for by square, and shown when the server tells what it was', async () => {
+    const fake = await open('/room/884920', {
+      'room:join': () => ({ ok: true, room: room() }), 'game:move': () => new Promise(() => {}),
+    });
+    expect(screen.getByRole('heading', { name: '暗棋' })).toBeTruthy();
+    await act(async () => flip('c1'));
+    expect(fake.sent.at(-1)).toEqual({ name: 'game:move', payload: { code: '884920', move: 'c1', clientSeq: 1, ply: 0 } });
+    expect(screen.queryByRole('button', { name: /^蓋住的棋子/ })).toBeNull();
+    act(() => fake.announce(room({ moves: ['c1=k'], lastSeq: 1 })));
+    expect(record().getByText('c1 翻出將')).toBeTruthy();
+    expect(status()).toContain('等待對方走棋');
+    // The first player turned up a black piece, so the opponent has red.
+    expect(document.querySelector('[data-player="red"]')?.className).toContain('player-black');
+    expect(document.querySelector('[data-player="black"]')?.className).toContain('player-red');
+  });
+
+  test('an own move is shown at once, and there is no undo', async () => {
+    const moves = ['a0=K', 'a3=p', 'b0=A', 'b3=p', 'b1=c', 'c3=p'];
+    await open('/room/884920', {
+      'room:join': () => ({ ok: true, room: room({ moves: [...moves, 'a1=p', 'd3=p'] }) }), 'game:move': () => new Promise(() => {}),
+    });
+    expect(screen.queryByRole('button', { name: '悔棋' })).toBeNull();
+    fireEvent.click(button('紅方仕 b0'));
+    await act(async () => void fireEvent.click(button('走到 b1，吃包')));
+    expect(record().getByText('仕 b0 吃包 b1')).toBeTruthy();
+  });
+
+  test('the result names the winner\'s colour', async () => {
+    const result = { winner: 'red', reason: 'all-captured' } as const;
+    await open('/room/884920', { 'room:join': () => ({ ok: true, room: room({ moves: ['a0=k'], status: 'finished', result }) }) });
+    expect(status()).toContain('黑方獲勝，對方棋子全被吃光');
+  });
+
+  test('a visitor sees the same board without being able to touch it', async () => {
+    await open('/watch/884920', { 'watch:join': () => ({ ok: true, room: room({ moves: ['a0=k'] }) }) });
+    await waitFor(() => expect(status()).toContain('輪到紅方'));
+    expect(screen.getByRole('img', { name: '黑方將 a0' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^蓋住的棋子/ })).toBeNull();
+  });
+});
+
+describe('records', () => {
+  const summary: MatchSummary = {
+    id: '7d4b8c9e-2f8e-4d4e-9c55-0f7a7a3b8f00', variant: 'dark', ranked: false, you: 'black', plies: 2, endedAt: NOW,
+    red: { name: '甲', rating: 1200, change: null }, black: { name: '乙', rating: 1200, change: null },
+    result: { winner: 'red', reason: 'resign' },
+  };
+
+  test('the list says which game it was', async () => {
+    await open('/me', {
+      'match:list': () => ({ ok: true, page: { matches: [summary], next: null } }),
+      'profile:get': () => ({ ok: true, profile: { name: '乙', rating: 1200, wins: 0, losses: 0, draws: 0, google: 'unavailable' } }),
+    });
+    expect(await screen.findByText('暗棋後手，對 甲')).toBeTruthy();
+  });
+
+  test('a game can be replayed, with pieces face down until their turn', async () => {
+    await open(`/match/${summary.id}`, { 'match:get': () => ({ ok: true, match: { ...summary, moves: ['a0=k', 'b0=K'] } }) });
+    expect(status()).toContain('黑方獲勝，認輸');
+    expect(screen.getByRole('img', { name: '紅方帥 b0' })).toBeTruthy();
+    fireEvent.click(button('上一步'));
+    expect(screen.queryByRole('img', { name: '紅方帥 b0' })).toBeNull();
+    expect(screen.getByRole('img', { name: '蓋住的棋子 b0' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '下載 PGN' })).toBeNull();
+  });
+});

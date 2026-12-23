@@ -1,19 +1,21 @@
 import { phraseText, WATCHER_PHRASES, type WatcherPhrase, type WatchSnapshot } from '@xiangqi/protocol';
-import { createGame, opponentOf, type Game, type Side } from '@xiangqi/rules';
+import { opponentOf, type Side } from '@xiangqi/rules';
 import { useEffect, useState } from 'react';
-import { Board } from '../board/Board.tsx';
+import { PlayedBoard } from '../board/PlayedBoard.tsx';
 import { SettingsButtons, useBoardSettings, useStoredFlag } from '../boardSettings.tsx';
-import { resultHeadline, resultReason, SIDE_NAMES } from '../labels.ts';
+import { resultReason } from '../labels.ts';
 import { MoveList } from '../MoveList.tsx';
 import type { Connection, RequestError } from '../online/connection.ts';
 import { errorMessage } from '../online/errors.ts';
 import { OnlinePlayer } from '../online/OnlinePlayer.tsx';
 import { reveal } from '../online/reveal.ts';
 import { RETRY_MS, TEMPORARY } from '../online/roomClient.ts';
-import { syncGame } from '../online/syncGame.ts';
 import { useMatchSounds, type PlayCue } from '../online/useMatchSounds.ts';
 import { useNow } from '../online/useNow.ts';
 import { usePhrases, type Heard } from '../online/usePhrases.ts';
+import {
+  colorIn, darkNote, GAME_NAMES, headlineOf, isInCheck, latestMove, seatName, syncPlayed, type Played,
+} from '../played.ts';
 import { Link, navigate } from '../router.tsx';
 
 const BARRAGE_MS = 8_000;
@@ -22,7 +24,7 @@ const MAX_BARRAGE = 12;
 
 interface Watched {
   readonly room: WatchSnapshot;
-  readonly game: Game;
+  readonly played: Played;
   readonly clockOffset: number;
 }
 
@@ -37,7 +39,7 @@ function useWatchedRoom(connection: Connection, code: string) {
     const receive = (room: WatchSnapshot) => {
       if (room.code !== code) return;
       setWatched((known) => ({
-        room, game: syncGame(known?.game ?? createGame(), room.moves), clockOffset: room.serverNow - Date.now(),
+        room, played: syncPlayed(known?.played ?? null, room), clockOffset: room.serverNow - Date.now(),
       }));
     };
     const join = async () => {
@@ -76,22 +78,22 @@ function useWatchedRoom(connection: Connection, code: string) {
 }
 
 /** Phrases drifting across the board, spread over a few lanes so that they do not cover each other. */
-function Barrage({ heard }: { heard: readonly Heard[] }) {
+function Barrage({ heard, played }: { heard: readonly Heard[]; played: Played }) {
   return (
     <div className="barrage">
       {heard.slice(-MAX_BARRAGE).map(({ id, from, phrase }) => (
-        <span key={id} className={`barrage-${from}`} style={{ top: `${((id % BARRAGE_LANES) * 100) / BARRAGE_LANES}%` }}>
-          {from === 'watcher' ? phraseText(phrase) : `${SIDE_NAMES[from]}：${phraseText(phrase)}`}
+        <span key={id} className={`barrage-${from === 'watcher' ? from : colorIn(played, from) ?? from}`} style={{ top: `${((id % BARRAGE_LANES) * 100) / BARRAGE_LANES}%` }}>
+          {from === 'watcher' ? phraseText(phrase) : `${seatName(played, from)}：${phraseText(phrase)}`}
         </span>
       ))}
     </div>
   );
 }
 
-function statusText({ room, game }: Watched, online: boolean): string {
+function statusText({ room, played }: Watched, online: boolean): string {
   if (!online) return '連線中斷，正在重新連線…';
-  if (room.result) return `${resultHeadline(room.result)}，${resultReason(room.result)}`;
-  return `${game.history.at(-1)?.check ? '將軍！' : ''}輪到${SIDE_NAMES[game.position.turn]}`;
+  if (room.result) return `${headlineOf(played, room.result)}，${resultReason(room.result)}`;
+  return `${isInCheck(played) ? '將軍！' : ''}輪到${seatName(played, played.game.position.turn)}`;
 }
 
 interface WatchProps {
@@ -107,7 +109,7 @@ export function Watch({ connection, code, playCue }: WatchProps) {
   const [isBarrageOff, toggleBarrage] = useStoredFlag('xiangqi-no-barrage');
   const now = useNow(watched?.room.status === 'playing');
   const [isPhrasesOpen, setIsPhrasesOpen] = useState(false);
-  const game = watched?.game ?? null;
+  const game = watched?.played.game ?? null;
   const isOver = watched?.room.status === 'finished';
   useMatchSounds(game, isOver, settings.muted ? undefined : playCue);
 
@@ -122,35 +124,36 @@ export function Watch({ connection, code, playCue }: WatchProps) {
     );
   }
 
-  const { room } = watched;
-  const bottomSide: Side = settings.turned ? 'black' : 'red';
-  const latest = watched.game.history.at(-1);
-  const inCheck = !isOver && latest?.check === true;
+  const { room, played } = watched;
+  const isDark = room.variant === 'dark';
+  const bottomSide: Side = settings.turned && !isDark ? 'black' : 'red';
+  const inCheck = !isOver && isInCheck(played);
+  const note = darkNote(played);
   const serverNow = now + watched.clockOffset;
   return (
-    <main className="match match-watch">
-      <h1><Link to="/">象棋</Link></h1>
-      <OnlinePlayer room={room} side={opponentOf(bottomSide)} serverNow={serverNow} />
+    <main className={isDark ? 'match match-watch match-dark' : 'match match-watch'}>
+      <h1><Link to="/">{GAME_NAMES[room.variant]}</Link></h1>
+      <OnlinePlayer room={room} side={opponentOf(bottomSide)} color={colorIn(played, opponentOf(bottomSide))} serverNow={serverNow} />
       <div className="board-frame">
-        <Board
-          game={watched.game}
+        <PlayedBoard
+          played={played}
           flipped={settings.turned}
           controls={[]}
-          announcement={room.result ? resultHeadline(room.result) : inCheck ? '將軍' : null}
+          announcement={room.result ? headlineOf(played, room.result) : inCheck ? '將軍' : null}
           isOver={isOver}
-          onMove={() => {}}
         />
-        {!isBarrageOff && <Barrage heard={heard} />}
+        {!isBarrageOff && <Barrage heard={heard} played={played} />}
       </div>
-      <OnlinePlayer room={room} side={bottomSide} serverNow={serverNow} />
+      <OnlinePlayer room={room} side={bottomSide} color={colorIn(played, bottomSide)} serverNow={serverNow} />
       <section className="record" aria-label="對局紀錄">
         <p role="status" className={isOver || inCheck ? 'status is-urgent' : 'status'}>
-          {latest && <span className="visually-hidden">{`${SIDE_NAMES[latest.side]}${latest.notation}。`}</span>}
+          <span className="visually-hidden">{latestMove(played)}</span>
           {statusText(watched, online)}
+          {!isOver && note && <span className="status-note">{note}</span>}
         </p>
         <p className="player-note">{room.watchers} 人觀戰。留言只有觀眾看得到。</p>
         {phraseError && <p role="alert" className="notice">{errorMessage(phraseError)}</p>}
-        <MoveList history={watched.game.history} />
+        <MoveList history={played.game.history} {...(isDark && { hint: '等待先手翻開第一枚棋子。' })} />
       </section>
       <div className="actions">
         {/* Phones have no room for every phrase, so there they open from this button. */}
@@ -181,7 +184,7 @@ export function Watch({ connection, code, playCue }: WatchProps) {
             </button>
           ))}
         </div>
-        <SettingsButtons settings={settings} canMove={false} />
+        <SettingsButtons settings={settings} canMove={false} canTurn={!isDark} />
         <button type="button" onClick={toggleBarrage}>{isBarrageOff ? '開啟彈幕' : '關閉彈幕'}</button>
       </div>
     </main>

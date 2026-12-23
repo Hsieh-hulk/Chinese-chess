@@ -8,7 +8,7 @@ import { createFakeConnection, NOW, snapshot } from './fakeConnection.ts';
 const ID = '7d4b8c9e-2f8e-4d4e-9c55-0f7a7a3b8f00';
 const profile: ProfileView = { name: '棋友 3927', rating: 1216, wins: 8, losses: 5, draws: 1, google: 'available' };
 const summary = (change: Partial<MatchSummary> = {}): MatchSummary => ({
-  id: ID, ranked: true, you: 'red', plies: 3, endedAt: NOW,
+  id: ID, variant: 'xiangqi', ranked: true, you: 'red', plies: 3, endedAt: NOW,
   red: { name: '棋友 3927', rating: 1200, change: 16 }, black: { name: '棋友 7474', rating: 1210, change: -16 },
   result: { winner: 'red', reason: 'checkmate' }, ...change,
 });

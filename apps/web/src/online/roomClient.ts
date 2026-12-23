@@ -1,10 +1,10 @@
 import type { ClientMessageName, ClientPayload, OfferKind, RoomSnapshot } from '@xiangqi/protocol';
-import { createGame, formatMove, type Game, type Move } from '@xiangqi/rules';
+import { newPlayed, syncPlayed, type Played } from '../played.ts';
 import type { Connection, RequestError } from './connection.ts';
-import { syncGame } from './syncGame.ts';
 
 interface PendingMove {
-  readonly move: Move;
+  /** As it is sent to the server. */
+  readonly move: string;
   readonly clientSeq: number;
   readonly ply: number;
 }
@@ -17,7 +17,7 @@ export interface RoomState {
   readonly phase: 'joining' | 'open' | 'failed' | 'closed';
   readonly online: boolean;
   readonly room: RoomSnapshot | null;
-  readonly game: Game;
+  readonly played: Played;
   /** Sent but not yet confirmed; the board is locked meanwhile. */
   readonly pending: PendingMove | null;
   /** Add to this device's time to get the server's. */
@@ -27,7 +27,7 @@ export interface RoomState {
 }
 
 const INITIAL: RoomState = {
-  phase: 'joining', online: false, room: null, game: createGame(), pending: null, clockOffset: 0, error: null,
+  phase: 'joining', online: false, room: null, played: newPlayed('xiangqi'), pending: null, clockOffset: 0, error: null,
 };
 
 /** One player's view of one room, kept in step with the server across lost connections. */
@@ -85,7 +85,7 @@ export class RoomClient {
     void this.#connection.request('room:leave', { code: this.#code });
   }
 
-  playMove(move: Move): void {
+  playMove(move: string): void {
     const { room, pending } = this.#state;
     if (!room || pending) return;
     this.#update({ pending: { move, clientSeq: room.lastSeq + 1, ply: room.moves.length }, error: null });
@@ -132,7 +132,7 @@ export class RoomClient {
     if (!pending) return;
     const { move, clientSeq, ply } = pending;
     const reply = await this.#connection.request('game:move', {
-      code: this.#code, move: formatMove(move), clientSeq, ply,
+      code: this.#code, move, clientSeq, ply,
     });
     if (this.#state.pending !== pending) return;
     if (reply.ok) this.#update({ pending: null });
@@ -144,24 +144,24 @@ export class RoomClient {
   #receive(room: RoomSnapshot): void {
     if (room.code !== this.#code) return;
     const { pending } = this.#state;
-    const game = this.#readGame(room);
-    if (!game) return;
+    const played = this.#readGame(room);
+    if (!played) return;
     // Keep waiting only while the move is unanswered and still fits the position.
     const isPending =
       room.status === 'playing' && room.lastSeq < (pending?.clientSeq ?? 0) && room.moves.length === pending?.ply;
     this.#update({
       phase: 'open',
       room,
-      game,
+      played,
       pending: isPending ? pending : null,
       clockOffset: room.serverNow - Date.now(),
     });
   }
 
   /** Fails only when this page runs older rules than the server. */
-  #readGame(room: RoomSnapshot): Game | null {
+  #readGame(room: RoomSnapshot): Played | null {
     try {
-      return syncGame(this.#state.game, room.moves);
+      return syncPlayed(this.#state.played, room);
     } catch (error) {
       console.error('Cannot follow the game', error);
       this.#update({ phase: 'failed', error: 'bad-request', pending: null });

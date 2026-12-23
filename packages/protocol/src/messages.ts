@@ -1,6 +1,7 @@
-import type { GameResult, Side } from '@xiangqi/rules';
+import type { DarkResult, GameResult, Side } from '@xiangqi/rules';
 import type { z } from 'zod';
 import type { Clock, TimeControl } from './clock.ts';
+import type { Variant } from './options.ts';
 import type { Phrase } from './phrases.ts';
 import type { MatchDetail, MatchPage, ProfileView } from './records.ts';
 import type { clientMessages } from './validation.ts';
@@ -27,6 +28,7 @@ export type ErrorCode =
   | 'is-playing'
   | 'too-many-games'
   | 'not-in-ranked'
+  | 'not-in-dark'
   | 'match-not-found'
   | 'not-playing'
   | 'not-finished'
@@ -41,7 +43,7 @@ export type ErrorCode =
 
 export interface MatchResult {
   readonly winner: Side | null;
-  readonly reason: GameResult['reason'] | 'timeout' | 'resign' | 'agreement' | 'abandoned';
+  readonly reason: GameResult['reason'] | DarkResult['reason'] | 'timeout' | 'resign' | 'agreement' | 'abandoned';
 }
 
 export interface PlayerView {
@@ -57,6 +59,7 @@ export interface WatchSnapshot {
   readonly code: string;
   /** Identifies this one game in the players' records. */
   readonly matchId: string;
+  readonly variant: Variant;
   readonly ranked: boolean;
   readonly status: 'waiting' | 'playing' | 'finished';
   readonly players: Readonly<Record<Side, PlayerView | null>>;
@@ -64,6 +67,7 @@ export interface WatchSnapshot {
   readonly clocks: Readonly<Record<Side, Clock>>;
   readonly turnStartedAt: number;
   readonly serverNow: number;
+  /** In dark chess a flip is recorded with the piece it turned up; what is still face down is unknown. */
   readonly moves: readonly string[];
   readonly result: MatchResult | null;
   /** Set once a ranked result has been recorded. */

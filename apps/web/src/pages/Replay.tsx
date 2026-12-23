@@ -1,13 +1,14 @@
 import type { MatchDetail } from '@xiangqi/protocol';
-import { currentFen, opponentOf, replayGame, START_FEN, toPgn, undoMoves, type Side } from '@xiangqi/rules';
+import { currentFen, opponentOf, toPgn, type Game, type Side } from '@xiangqi/rules';
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
-import { Board } from '../board/Board.tsx';
+import { PlayedBoard } from '../board/PlayedBoard.tsx';
 import { SettingsButtons, useBoardSettings } from '../boardSettings.tsx';
-import { resultHeadline, resultReason, signed } from '../labels.ts';
+import { resultReason, SIDE_NAMES, signed } from '../labels.ts';
 import { MoveList } from '../MoveList.tsx';
 import type { Connection } from '../online/connection.ts';
 import { errorMessage } from '../online/errors.ts';
 import { useRequest } from '../online/useRequest.ts';
+import { colorIn, GAME_NAMES, headlineOf, rewind, syncPlayed, type Played } from '../played.ts';
 import { PlayerBar } from '../PlayerBar.tsx';
 import { Link } from '../router.tsx';
 import { cueFor, type Cue } from '../sound/cues.ts';
@@ -16,16 +17,19 @@ const AUTOPLAY_MS = 1_200;
 
 type PlayCue = ((cue: Cue) => void) | undefined;
 
-function ReplayPlayer({ match, side }: { match: MatchDetail; side: Side }) {
+function ReplayPlayer({ match, played, side }: { match: MatchDetail; played: Played; side: Side }) {
   const { name, rating, change } = match[side];
   const { winner } = match.result;
   const outcome = winner === null ? '和棋' : winner === side ? '勝' : '負';
   const ratingNote = match.ranked ? `，積分 ${rating}${change === null ? '' : `（${signed(change)}）`}` : '';
+  const color = colorIn(played, side);
+  const colorNote = match.variant === 'dark' && color ? `${SIDE_NAMES[color]}，` : '';
   return (
     <PlayerBar
       side={side}
+      color={color}
       name={`${name}${match.you === side ? '（你）' : ''}`}
-      note={outcome + ratingNote}
+      note={colorNote + outcome + ratingNote}
       isActive={false}
     />
   );
@@ -71,24 +75,13 @@ function useStep(total: number) {
   return { step, isPlaying, go, togglePlay };
 }
 
-function ReplayBoard({ match, playCue }: { match: MatchDetail; playCue: PlayCue }) {
-  const full = useMemo(() => replayGame(START_FEN, match.moves), [match]);
-  const total = full.history.length;
-  const { step, isPlaying, go, togglePlay } = useStep(total);
-  const settings = useBoardSettings();
+/** Ways to take a xiangqi game elsewhere. Dark chess has no common format for it. */
+function ExportButtons({ match, full, game, step }: { match: MatchDetail; full: Game; game: Game; step: number }) {
   const [copiedStep, setCopiedStep] = useState<number | null>(null);
-  const game = useMemo(() => undoMoves(full, total - step), [full, total, step]);
-  const { result } = match;
-
-  const cue = isPlaying && !settings.muted ? cueFor(game) : null;
-  useEffect(() => {
-    if (cue) playCue?.(cue);
-  }, [cue, step, playCue]);
-
-  const bottomSide: Side = (match.you === 'black') !== settings.turned ? 'black' : 'red';
-  const isAtEnd = step === total;
   const savePgn = () => {
-    const headers = { red: match.red.name, black: match.black.name, date: new Date(match.endedAt), winner: result.winner };
+    const headers = {
+      red: match.red.name, black: match.black.name, date: new Date(match.endedAt), winner: match.result.winner,
+    };
     download(`xiangqi-${match.id.slice(0, 8)}.pgn`, toPgn(full, headers));
   };
   const copyFen = async () => {
@@ -100,25 +93,49 @@ function ReplayBoard({ match, playCue }: { match: MatchDetail; playCue: PlayCue 
       window.prompt('請手動複製局面', currentFen(game));
     }
   };
+  return (
+    <>
+      <button type="button" onClick={savePgn}>下載 PGN</button>
+      <button type="button" onClick={() => void copyFen()}>{copiedStep === step ? '已複製 FEN' : '複製 FEN'}</button>
+    </>
+  );
+}
+
+function ReplayBoard({ match, playCue }: { match: MatchDetail; playCue: PlayCue }) {
+  const full = useMemo(() => syncPlayed(null, match), [match]);
+  const total = full.game.history.length;
+  const { step, isPlaying, go, togglePlay } = useStep(total);
+  const settings = useBoardSettings();
+  const played = useMemo(() => rewind(full, step), [full, step]);
+  const { result } = match;
+  const isDark = match.variant === 'dark';
+  const headline = headlineOf(full, result);
+
+  const cue = isPlaying && !settings.muted ? cueFor(played.game) : null;
+  useEffect(() => {
+    if (cue) playCue?.(cue);
+  }, [cue, step, playCue]);
+
+  const bottomSide: Side = (match.you === 'black') !== (settings.turned && !isDark) ? 'black' : 'red';
+  const isAtEnd = step === total;
 
   return (
-    <main className="match">
-      <h1><Link to="/">象棋</Link></h1>
-      <ReplayPlayer match={match} side={opponentOf(bottomSide)} />
-      <Board
-        game={game}
+    <main className={isDark ? 'match match-dark' : 'match'}>
+      <h1><Link to="/">{GAME_NAMES[match.variant]}</Link></h1>
+      <ReplayPlayer match={match} played={full} side={opponentOf(bottomSide)} />
+      <PlayedBoard
+        played={played}
         flipped={bottomSide === 'black'}
         controls={[]}
-        announcement={isAtEnd ? resultHeadline(result) : null}
+        announcement={isAtEnd ? headline : null}
         isOver={isAtEnd}
-        onMove={() => {}}
       />
-      <ReplayPlayer match={match} side={bottomSide} />
+      <ReplayPlayer match={match} played={full} side={bottomSide} />
       <section className="record" aria-label="對局紀錄">
         <p role="status" className="status">
-          {`第 ${step} 步，共 ${total} 步`}{isAtEnd && `。${resultHeadline(result)}，${resultReason(result)}`}
+          {`第 ${step} 步，共 ${total} 步`}{isAtEnd && `。${headline}，${resultReason(result)}`}
         </p>
-        <MoveList history={full.history} current={step} onSelect={go} />
+        <MoveList history={full.game.history} current={step} onSelect={go} />
       </section>
       <div className="actions">
         <button type="button" disabled={step === 0} onClick={() => go(0)}>開局</button>
@@ -126,9 +143,10 @@ function ReplayBoard({ match, playCue }: { match: MatchDetail; playCue: PlayCue 
         <button type="button" disabled={isAtEnd} onClick={() => go(step + 1)}>下一步</button>
         <button type="button" disabled={isAtEnd} onClick={() => go(total)}>終局</button>
         <button type="button" className="is-primary" onClick={togglePlay}>{isPlaying ? '暫停' : '自動播放'}</button>
-        <button type="button" onClick={savePgn}>下載 PGN</button>
-        <button type="button" onClick={() => void copyFen()}>{copiedStep === step ? '已複製 FEN' : '複製 FEN'}</button>
-        <SettingsButtons settings={settings} canMove={false} />
+        {full.variant === 'xiangqi' && played.variant === 'xiangqi' && (
+          <ExportButtons match={match} full={full.game} game={played.game} step={step} />
+        )}
+        <SettingsButtons settings={settings} canMove={false} canTurn={!isDark} />
       </div>
     </main>
   );

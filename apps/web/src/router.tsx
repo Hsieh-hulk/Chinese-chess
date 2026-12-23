@@ -4,6 +4,8 @@ export type Route =
   | { readonly page: 'home' }
   | { readonly page: 'local' }
   | { readonly page: 'computer' }
+  | { readonly page: 'dark' }
+  | { readonly page: 'dark-computer' }
   | { readonly page: 'privacy' }
   | { readonly page: 'ranked' }
   | { readonly page: 'me' }
@@ -15,6 +17,8 @@ export type Route =
 export function parseRoute(path: string): Route {
   if (path === '/local') return { page: 'local' };
   if (path === '/computer') return { page: 'computer' };
+  if (path === '/dark') return { page: 'dark' };
+  if (path === '/dark/computer') return { page: 'dark-computer' };
   if (path === '/privacy') return { page: 'privacy' };
   if (path === '/ranked') return { page: 'ranked' };
   if (path === '/me') return { page: 'me' };

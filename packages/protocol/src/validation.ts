@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAIN_MINUTES } from './options.ts';
+import { MAIN_MINUTES, VARIANTS } from './options.ts';
 import { PLAYER_PHRASES, WATCHER_PHRASES, type Phrase } from './phrases.ts';
 
 const phrases = Object.keys({ ...PLAYER_PHRASES, ...WATCHER_PHRASES }) as Phrase[];
@@ -11,6 +11,8 @@ export const clientMessages = {
   'room:create': z.object({
     mainMinutes: z.union(MAIN_MINUTES.map((minutes) => z.literal(minutes))),
     side: z.enum(['red', 'black', 'random']),
+    /** Xiangqi unless told otherwise. */
+    variant: z.enum(VARIANTS).optional(),
   }),
   'room:join': z.object({ code }),
   'room:leave': z.object({ code }),
@@ -26,7 +28,8 @@ export const clientMessages = {
   'match:get': z.object({ id: z.uuid() }),
   'game:move': z.object({
     code,
-    move: z.string().regex(/^[a-i]\d[a-i]\d$/),
+    /** A single square turns up the piece there, in dark chess. */
+    move: z.string().regex(/^[a-i]\d([a-i]\d)?$/),
     /** Numbers this player's moves, so that a repeated message is played once. */
     clientSeq: z.int().positive(),
     /** Moves on the board when this one was chosen; it is only good for that position. */

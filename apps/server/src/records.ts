@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   MAX_RATED_GAMES_PER_PAIR, MIN_RATED_PLIES,
-  type MatchDetail, type MatchPage, type MatchResult, type MatchSummary, type ProfileView,
+  type MatchDetail, type MatchPage, type MatchResult, type MatchSummary, type ProfileView, type Variant,
 } from '@xiangqi/protocol';
 import type { Side } from '@xiangqi/rules';
 import type { Database, Queryable, Row } from './db/database.ts';
@@ -14,6 +14,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface FinishedMatch {
   readonly id: string;
+  /** Xiangqi where it is missing, as in matches set aside by an older server. */
+  readonly variant?: Variant;
   readonly ranked: boolean;
   readonly red: Player;
   readonly black: Player;
@@ -38,6 +40,7 @@ interface PlayerRow extends Row {
 interface MatchRow extends Row {
   seq: string | number;
   id: string;
+  variant: Variant;
   ranked: boolean;
   red_id: string;
   black_id: string;
@@ -110,17 +113,20 @@ async function record(tx: Queryable, match: FinishedMatch): Promise<RatingChange
         result.winner,
       )
     : null;
+  const variant = match.variant ?? 'xiangqi';
+  // The review compares moves with the xiangqi engine, which knows nothing of dark chess.
+  const isSuspicious = (side: Side) => variant === 'xiangqi' && isMachineLike(timesOf(match, side));
   const [inserted] = await tx.query(
     `insert into matches (id, ranked, red_id, black_id, red_name, black_name, red_rating, black_rating,
        red_change, black_change, winner, reason, moves, started_at, ended_at,
-       think_ms, red_flagged, black_flagged)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+       think_ms, red_flagged, black_flagged, variant)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
      on conflict (id) do nothing returning id`,
     [
       match.id, match.ranked, red.playerId, black.playerId, red.name, black.name, rows.red.rating, rows.black.rating,
       change?.red ?? null, change?.black ?? null, result.winner, result.reason, match.moves,
       new Date(match.startedAt), new Date(match.endedAt),
-      match.thinkTimes.map(Math.round), isMachineLike(timesOf(match, 'red')), isMachineLike(timesOf(match, 'black')),
+      match.thinkTimes.map(Math.round), isSuspicious('red'), isSuspicious('black'), variant,
     ],
   );
   if (!inserted) {
@@ -137,6 +143,7 @@ async function record(tx: Queryable, match: FinishedMatch): Promise<RatingChange
 function toSummary(row: MatchRow, readerId: string): MatchSummary {
   return {
     id: row.id,
+    variant: row.variant,
     ranked: row.ranked,
     you: row.red_id === readerId ? 'red' : row.black_id === readerId ? 'black' : null,
     red: { name: row.red_name, rating: row.red_rating, change: row.red_change },

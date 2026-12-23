@@ -26,7 +26,7 @@ function PlayingActions({ client, room }: MatchActionsProps) {
   const cannotAsk = room.offer !== null || room.declined !== null;
   return (
     <>
-      {!room.ranked && (
+      {!room.ranked && room.variant !== 'dark' && (
         <button type="button" disabled={cannotAsk} onClick={() => void client.offer('undo')}>悔棋</button>
       )}
       <button type="button" disabled={cannotAsk} onClick={() => void client.offer('draw')}>求和</button>

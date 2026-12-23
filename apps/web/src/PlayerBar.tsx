@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 
 interface PlayerBarProps {
   readonly side: Side;
+  /** Colour of the pieces, where that is not the side; null while it is undecided. */
+  readonly color?: Side | null;
   readonly name: string;
   readonly note: string;
   readonly isActive: boolean;
@@ -10,10 +12,12 @@ interface PlayerBarProps {
   readonly children?: ReactNode;
 }
 
-export function PlayerBar({ side, name, note, isActive, isUrgent = false, children }: PlayerBarProps) {
+const SEALS: Readonly<Record<Side, string>> = { red: '帥', black: '將' };
+
+export function PlayerBar({ side, color = side, name, note, isActive, isUrgent = false, children }: PlayerBarProps) {
   return (
-    <div className={`player player-${side}${isActive ? ' is-active' : ''}`} data-player={side}>
-      <span className="player-seal" aria-hidden="true">{side === 'red' ? '帥' : '將'}</span>
+    <div className={`player player-${color ?? 'undecided'}${isActive ? ' is-active' : ''}`} data-player={side}>
+      <span className="player-seal" aria-hidden="true">{color ? SEALS[color] : '？'}</span>
       <span className="player-name">{name}</span>
       <span className={isUrgent ? 'player-note is-urgent' : 'player-note'}>{note}</span>
       {children}

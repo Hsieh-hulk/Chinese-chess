@@ -5,3 +5,6 @@ export { applyMove, isInCheck, isLegalMove, legalMoves } from './moves.ts';
 export { pieceName, toChineseNotation } from './notation.ts';
 export * from './game.ts';
 export * from './pgn.ts';
+export { createDeal, formatDeal, parseDeal, type DarkDeal } from './darkDeal.ts';
+export * from './darkMoves.ts';
+export * from './darkGame.ts';

@@ -1,11 +1,10 @@
-import type { Level } from '@xiangqi/ai';
 import {
   createGame, opponentOf, playMove, undoMoves, type Game, type Move, type Side,
 } from '@xiangqi/rules';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Board } from './board/Board.tsx';
 import { SettingsButtons, useBoardSettings } from './boardSettings.tsx';
-import type { Computer } from './computer/computer.ts';
+import { useComputer, type Opponent } from './computer/useComputer.ts';
 import { resultHeadline, resultReason, SIDE_NAMES } from './labels.ts';
 import { MoveList } from './MoveList.tsx';
 import { PlayerBar } from './PlayerBar.tsx';
@@ -13,57 +12,12 @@ import { Link } from './router.tsx';
 import { cueFor, type Cue } from './sound/cues.ts';
 
 const BOTH_SIDES: readonly Side[] = ['red', 'black'];
-/** Even a quick answer waits this long, so that the own move can be taken in first. */
-const MIN_THINKING_MS = 600;
-
-export interface ComputerOpponent {
-  readonly createComputer: () => Computer;
-  readonly level: Level;
-  readonly levelName: string;
-  /** The side the person plays. */
-  readonly human: Side;
-}
 
 interface LocalGameProps {
   readonly initialFen?: string;
   readonly playCue?: ((cue: Cue) => void) | undefined;
   /** Without one, two people share the device. */
-  readonly opponent?: ComputerOpponent;
-}
-
-/** Asks the computer for a move whenever it is its turn. Returns whether it has failed. */
-function useComputer(opponent: ComputerOpponent | undefined, game: Game, onMove: (move: Move) => void): boolean {
-  const [hasFailed, setHasFailed] = useState(false);
-  const computer = useRef<Computer | null>(null);
-  const createComputer = opponent?.createComputer;
-  const level = opponent?.level;
-  const isItsTurn = opponent !== undefined && !game.result && game.position.turn !== opponent.human;
-  const answer = useEffectEvent(onMove);
-
-  useEffect(() => {
-    if (!createComputer) return;
-    const created = createComputer();
-    computer.current = created;
-    return () => created.close();
-  }, [createComputer]);
-
-  useEffect(() => {
-    if (!isItsTurn || !level || !computer.current) return;
-    let isCurrent = true;
-    const pause = new Promise((resolve) => setTimeout(resolve, MIN_THINKING_MS));
-    Promise.all([computer.current.choose(game, level), pause]).then(
-      ([move]) => {
-        if (isCurrent && move) answer(move);
-      },
-      (error: unknown) => {
-        console.error('The computer could not move', error);
-        if (isCurrent) setHasFailed(true);
-      },
-    );
-    return () => void (isCurrent = false);
-  }, [isItsTurn, level, game]);
-
-  return hasFailed;
+  readonly opponent?: Opponent<Game, Move>;
 }
 
 function statusText(game: Game, inCheck: boolean, human: Side | undefined): string {

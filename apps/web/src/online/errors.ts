@@ -11,6 +11,7 @@ const MESSAGES: Readonly<Record<RequestError, string>> = {
   'is-playing': '這是你自己的對局。',
   'too-many-games': '你還有 3 局沒下完，請先完成其中一局。',
   'not-in-ranked': '排位賽不能悔棋，也不能直接再來一局。',
+  'not-in-dark': '暗棋不能悔棋，因為翻開的棋子已經看過了。',
   'match-not-found': '找不到這局棋，連結可能不完整。',
   'not-playing': '這局已經結束。',
   'not-finished': '這局還沒結束，不能再來一局。',

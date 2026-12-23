@@ -7,7 +7,7 @@ import { LocalGame } from '../LocalGame.tsx';
 import { Link } from '../router.tsx';
 import type { Cue } from '../sound/cues.ts';
 
-const LEVELS: readonly { readonly value: Level; readonly label: string }[] = [
+export const LEVELS: readonly { readonly value: Level; readonly label: string }[] = [
   { value: 'easy', label: '簡單' }, { value: 'medium', label: '中等' }, { value: 'hard', label: '困難' },
 ];
 const SIDES: readonly { readonly value: Side; readonly label: string }[] = [

@@ -18,10 +18,12 @@ interface OnlinePlayerProps {
   /** The side of the person looking, if playing. */
   readonly you?: Side;
   readonly side: Side;
+  /** Colour of the pieces; null while a first flip has yet to decide it. */
+  readonly color: Side | null;
   readonly serverNow: number;
 }
 
-export function OnlinePlayer({ room, side, you, serverNow }: OnlinePlayerProps) {
+export function OnlinePlayer({ room, side, color, you, serverNow }: OnlinePlayerProps) {
   const player = room.players[side];
   const isPlaying = room.status === 'playing';
   const isActive = isPlaying && (room.moves.length % 2 === 0 ? 'red' : 'black') === side;
@@ -30,13 +32,16 @@ export function OnlinePlayer({ room, side, you, serverNow }: OnlinePlayerProps) 
   const isLow = isActive && reading.remainingMs <= LOW_TIME_MS;
   const presentNote = isPlaying ? clockNote(reading, isActive) : '';
   const rating = player?.rating == null ? '' : `${player.rating} 分`;
+  // The seal alone would leave the colours of dark chess to be guessed.
+  const colorName = room.variant === 'dark' && color ? SIDE_NAMES[color] : '';
   const absentNote = isPlaying ? `斷線，等待重連 ${secondsUntil((absentUntil ?? 0) - serverNow)} 秒` : '已離開';
 
   return (
     <PlayerBar
       side={side}
+      color={color}
       name={`${player?.name ?? SIDE_NAMES[side]}${you === side ? '（你）' : ''}`}
-      note={[rating, absentUntil === null ? presentNote : absentNote].filter(Boolean).join('，')}
+      note={[rating, colorName, absentUntil === null ? presentNote : absentNote].filter(Boolean).join('，')}
       isActive={isActive}
       isUrgent={absentUntil !== null || isLow}
     >

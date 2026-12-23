@@ -1,21 +1,28 @@
 import type { Level } from '@xiangqi/ai';
-import { formatMove, parseMove, type Game, type Move } from '@xiangqi/rules';
-import type { Question, Reply } from './worker.ts';
+import {
+  formatMove, parseDarkRequest, parseMove, recordDark, type DarkGame, type DarkRequest, type Game, type Move,
+} from '@xiangqi/rules';
+import type { Question, Reply, Task } from './worker.ts';
 
-export interface Computer {
-  choose(game: Game, level: Level): Promise<Move | null>;
+export interface Thinker<Played, Choice> {
+  choose(game: Played, level: Level): Promise<Choice | null>;
   close(): void;
 }
 
+export type Computer = Thinker<Game, Move>;
+export type DarkComputer = Thinker<DarkGame, DarkRequest>;
+
 /** Thinks in a thread of its own, so that the page stays responsive. */
-export function createComputer(): Computer {
+function createThinker<Played, Choice>(
+  describe: (game: Played) => Task, parse: (text: string) => Choice | null,
+): Thinker<Played, Choice> {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-  const waiting = new Map<number, { resolve: (move: Move | null) => void; reject: (error: Error) => void }>();
+  const waiting = new Map<number, { resolve: (choice: Choice | null) => void; reject: (error: Error) => void }>();
   let lastId = 0;
   let failure: Error | null = null;
 
   worker.onmessage = ({ data }: MessageEvent<Reply>) => {
-    waiting.get(data.id)?.resolve(data.move === null ? null : parseMove(data.move));
+    waiting.get(data.id)?.resolve(data.move === null ? null : parse(data.move));
     waiting.delete(data.id);
   };
   worker.onerror = (event) => {
@@ -32,9 +39,17 @@ export function createComputer(): Computer {
         if (failure) return reject(failure);
         lastId += 1;
         waiting.set(lastId, { resolve, reject });
-        const moves = game.history.map((entry) => formatMove(entry.move));
-        worker.postMessage({ id: lastId, fen: game.initialFen, moves, level } satisfies Question);
+        worker.postMessage({ id: lastId, task: describe(game), level } satisfies Question);
       }),
     close: () => worker.terminate(),
   };
 }
+
+export const createComputer = (): Computer =>
+  createThinker(
+    (game: Game) => ({ variant: 'xiangqi', fen: game.initialFen, moves: game.history.map((entry) => formatMove(entry.move)) }),
+    parseMove,
+  );
+
+export const createDarkComputer = (): DarkComputer =>
+  createThinker((game: DarkGame) => ({ variant: 'dark', moves: recordDark(game) }), parseDarkRequest);
