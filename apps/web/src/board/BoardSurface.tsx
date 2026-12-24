@@ -4,6 +4,22 @@ import { columnX, rowY, VIEW_HEIGHT, VIEW_WIDTH } from './geometry.ts';
 
 const GRAIN_LINES = 24;
 
+/** Four open corner brackets marking a square without covering the wood underneath. */
+export function cornerBracketsPath(x: number, y: number, size: number): string {
+  const half = size / 2;
+  const arm = size * 0.22;
+  const left = x - half;
+  const right = x + half;
+  const top = y - half;
+  const bottom = y + half;
+  return [
+    `M${left} ${top + arm}V${top}H${left + arm}`,
+    `M${right - arm} ${top}H${right}V${top + arm}`,
+    `M${left} ${bottom - arm}V${bottom}H${left + arm}`,
+    `M${right - arm} ${bottom}H${right}V${bottom - arm}`,
+  ].join('');
+}
+
 /** Small deterministic generator, so the wood grain looks identical on every render. */
 function createRandom(seed: number): () => number {
   let state = seed;
@@ -13,19 +29,28 @@ function createRandom(seed: number): () => number {
   };
 }
 
-function createGrain(width: number, height: number): { d: string; opacity: number; strokeWidth: number }[] {
-  const random = createRandom(17);
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/** Deterministic vertical wood-grain curves spanning from y=0 to y=height. */
+export function verticalGrainPaths(
+  width: number,
+  height: number,
+): { d: string; opacity: number; strokeWidth: number }[] {
+  const random = createRandom(19);
   return Array.from({ length: GRAIN_LINES }, (_, i) => {
-    const y0 = ((i + 0.35 + random() * 0.3) / GRAIN_LINES) * height;
+    const x0 = clamp(((i + 0.35 + random() * 0.3) / GRAIN_LINES) * width, 0, width);
     const amp = 4 + random() * 14;
-    const drift = (random() - 0.5) * 16;
-    const c1x = width * (0.25 + random() * 0.15);
-    const c2x = width * (0.6 + random() * 0.15);
-    const d = `M0 ${y0.toFixed(1)} C${c1x.toFixed(1)} ${(y0 + amp).toFixed(1)}, ${c2x.toFixed(1)} ${(y0 - amp).toFixed(1)}, ${width} ${(y0 + drift).toFixed(1)}`;
+    const drift = (random() - 0.5) * 14;
+    const c1x = clamp(x0 + amp, 0, width);
+    const c1y = height * (0.28 + random() * 0.14);
+    const c2x = clamp(x0 - amp * 0.9, 0, width);
+    const c2y = height * (0.62 + random() * 0.14);
+    const x3 = clamp(x0 + drift, 0, width);
+    const d = `M${x0.toFixed(1)} 0 C${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${x3.toFixed(1)} ${height}`;
     return {
       d,
-      opacity: Number((0.08 + random() * 0.11).toFixed(2)),
-      strokeWidth: Number((1.1 + random() * 2.2).toFixed(1)),
+      opacity: Number((0.04 + random() * 0.08).toFixed(2)),
+      strokeWidth: Number((1.0 + random() * 2.0).toFixed(1)),
     };
   });
 }
@@ -70,37 +95,52 @@ function gridPath(): string {
 }
 
 const GRID = gridPath();
-const FRAME_INSET = 10;
+const SLAB_RADIUS = 8;
 
-/** Shared SVG gradients and wood-grain pattern for boards and turned wooden pieces. */
+/** Shared SVG gradients, procedural vertical wood filter, and fine grain pattern. */
 export const PieceDefs = memo(function PieceDefs() {
   return (
     <defs aria-hidden="true">
-      <linearGradient id="board-wood" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#f4d8a8" />
-        <stop offset="48%" stopColor="#e6be7f" />
-        <stop offset="100%" stopColor="#d4a05b" />
+      <linearGradient id="board-wood" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor="#f2daaa" />
+        <stop offset="24%" stopColor="#ebd099" />
+        <stop offset="52%" stopColor="#e2c082" />
+        <stop offset="76%" stopColor="#edd29e" />
+        <stop offset="100%" stopColor="#e4c488" />
       </linearGradient>
-      <pattern id="wood-grain-pattern" width="120" height="48" patternUnits="userSpaceOnUse">
-        <path d="M0 6 C30 2, 70 10, 120 6" fill="none" stroke="#6e3e15" strokeWidth="1" strokeOpacity="0.12" />
-        <path d="M0 16 C40 20, 80 12, 120 16" fill="none" stroke="#6e3e15" strokeWidth="1.2" strokeOpacity="0.1" />
-        <path d="M0 27 C35 23, 85 31, 120 27" fill="none" stroke="#6e3e15" strokeWidth="0.9" strokeOpacity="0.16" />
-        <path d="M0 39 C45 43, 75 35, 120 39" fill="none" stroke="#6e3e15" strokeWidth="1.1" strokeOpacity="0.09" />
+      <filter id="board-wood-grain" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.16 0.009" numOctaves="4" seed="19" result="noise" />
+        <feColorMatrix
+          in="noise"
+          type="matrix"
+          values="0 0 0 0 0.42  0 0 0 0 0.25  0 0 0 0 0.08  0 0 0 0.46 -0.10"
+        />
+      </filter>
+      <pattern id="wood-grain-pattern" width="44" height="120" patternUnits="userSpaceOnUse">
+        <path d="M7 0 C4 32, 11 78, 7 120" fill="none" stroke="#855825" strokeWidth="0.9" strokeOpacity="0.11" />
+        <path d="M18 0 C22 40, 14 82, 18 120" fill="none" stroke="#855825" strokeWidth="1.1" strokeOpacity="0.09" />
+        <path d="M30 0 C27 36, 34 86, 30 120" fill="none" stroke="#855825" strokeWidth="0.85" strokeOpacity="0.12" />
+        <path d="M39 0 C42 44, 36 80, 39 120" fill="none" stroke="#855825" strokeWidth="1" strokeOpacity="0.08" />
       </pattern>
-      <radialGradient id="piece-wood-face" cx="38%" cy="32%" r="68%">
-        <stop offset="0%" stopColor="#f8e4c4" />
-        <stop offset="58%" stopColor="#e5b980" />
-        <stop offset="100%" stopColor="#bf8242" />
+      <radialGradient id="piece-wood-face" cx="35%" cy="28%" r="72%">
+        <stop offset="0%" stopColor="#f8e8c6" />
+        <stop offset="58%" stopColor="#ebd09a" />
+        <stop offset="100%" stopColor="#c89a56" />
       </radialGradient>
-      <radialGradient id="piece-wood-inner" cx="38%" cy="32%" r="68%">
-        <stop offset="0%" stopColor="#fdf2df" />
-        <stop offset="60%" stopColor="#f1cfa0" />
-        <stop offset="100%" stopColor="#dea665" />
+      <radialGradient id="piece-wood-inner" cx="36%" cy="30%" r="70%">
+        <stop offset="0%" stopColor="#f5e2ba" />
+        <stop offset="62%" stopColor="#e9ca8f" />
+        <stop offset="100%" stopColor="#dbb16b" />
       </radialGradient>
-      <radialGradient id="piece-wood-back" cx="35%" cy="30%" r="70%">
-        <stop offset="0%" stopColor="#966034" />
-        <stop offset="56%" stopColor="#6b3e1c" />
-        <stop offset="100%" stopColor="#44240d" />
+      <radialGradient id="piece-wood-back" cx="35%" cy="28%" r="72%">
+        <stop offset="0%" stopColor="#f1daa8" />
+        <stop offset="58%" stopColor="#e2bf80" />
+        <stop offset="100%" stopColor="#bf8e4a" />
+      </radialGradient>
+      <radialGradient id="piece-wood-back-inner" cx="36%" cy="30%" r="70%">
+        <stop offset="0%" stopColor="#edd49e" />
+        <stop offset="62%" stopColor="#ddb875" />
+        <stop offset="100%" stopColor="#caa058" />
       </radialGradient>
     </defs>
   );
@@ -111,31 +151,32 @@ interface WoodPieceProps {
   readonly glyph?: string;
 }
 
-/** Carved wooden piece with beveled rim, traditional fretwork ring, and optional wood-back emblem. */
+/** Turned pale-wood piece with single carved wood groove and grounded contact shadow. */
 export function WoodPiece({ radius, glyph }: WoodPieceProps) {
-  const emblem = radius * 0.22;
-  const innerEmblem = emblem * 0.45;
+  const star = radius * 0.34;
+  const square = star * 0.72;
   return (
     <>
-      <circle className="piece-shadow" r={radius} cy={3.5} />
+      <circle className="piece-shadow" r={radius} cx={1.8} cy={3.2} />
       <circle className="piece-body" r={radius} />
       <circle className="piece-grain" r={radius - 1} />
-      <circle className="piece-bevel" r={radius - 2} />
-      <circle className="piece-fret-outer" r={radius * 0.84} />
-      <circle className="piece-fret-band" r={radius * 0.77} />
-      <circle className="piece-fret-inner" r={radius * 0.7} />
+      <circle className="piece-bevel" r={radius - 1.8} />
+      <circle className="piece-groove" r={radius * 0.83} />
+      <circle className="piece-groove-highlight" r={radius * 0.79} />
       {glyph !== undefined ? (
         <>
-          <circle className="piece-face" r={radius * 0.69} />
+          <circle className="piece-face" r={radius * 0.77} />
           <text className="piece-glyph">{glyph}</text>
         </>
       ) : (
         <>
-          <circle className="piece-back-medallion" r={radius * 0.36} />
+          <circle className="piece-back-face" r={radius * 0.77} />
+          <circle className="piece-back-medallion" r={radius * 0.46} />
           <path
             className="piece-back-emblem"
-            d={`M0 ${-emblem} L${emblem} 0 L0 ${emblem} L${-emblem} 0 Z M0 ${-innerEmblem} L${innerEmblem} 0 L0 ${innerEmblem} L${-innerEmblem} 0 Z`}
+            d={`M${-square} ${-square}H${square}V${square}H${-square}Z M0 ${-star}L${star} 0L0 ${star}L${-star} 0Z`}
           />
+          <circle className="piece-back-dot" r={radius * 0.08} />
         </>
       )}
     </>
@@ -149,13 +190,15 @@ interface WoodSurfaceProps {
   readonly frame?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 }
 
-/** A warm hardwood board top with subtle grain lines and an engraved border frame. */
+/** Solid vertical-grain pale wood slab with chamfered bevel edges and double-line playing grid. */
 export const WoodSurface = memo(function WoodSurface({ width, height, grid, frame }: WoodSurfaceProps) {
-  const grain = createGrain(width, height);
+  const grain = verticalGrainPaths(width, height);
+  const edge = 2.5;
   return (
     <g aria-hidden="true">
-      <rect className="board-wood" width={width} height={height} />
-      <rect className="board-wood-grain-overlay" width={width} height={height} fill="url(#wood-grain-pattern)" />
+      <rect className="board-wood" width={width} height={height} rx={SLAB_RADIUS} />
+      <rect className="board-wood-filter" width={width} height={height} rx={SLAB_RADIUS} filter="url(#board-wood-grain)" />
+      <rect className="board-wood-grain-overlay" width={width} height={height} rx={SLAB_RADIUS} fill="url(#wood-grain-pattern)" />
       {grain.map((line, i) => (
         <path
           key={i}
@@ -165,22 +208,49 @@ export const WoodSurface = memo(function WoodSurface({ width, height, grid, fram
           strokeWidth={line.strokeWidth}
         />
       ))}
-      <rect
-        className="board-bevel"
-        x={FRAME_INSET / 2}
-        y={FRAME_INSET / 2}
-        width={width - FRAME_INSET}
-        height={height - FRAME_INSET}
-        rx={4}
+      <path
+        className="board-slab-light"
+        d={`M${edge} ${height - SLAB_RADIUS}V${SLAB_RADIUS}Q${edge} ${edge} ${SLAB_RADIUS} ${edge}H${width - SLAB_RADIUS}`}
       />
-      {frame && (
+      <path
+        className="board-slab-shadow"
+        d={`M${width - edge} ${SLAB_RADIUS}V${height - SLAB_RADIUS}Q${width - edge} ${height - edge} ${width - SLAB_RADIUS} ${height - edge}H${SLAB_RADIUS}`}
+      />
+      <rect
+        className="board-slab-edge"
+        x={0.75}
+        y={0.75}
+        width={width - 1.5}
+        height={height - 1.5}
+        rx={SLAB_RADIUS}
+      />
+      {(!frame || frame.x >= 20) && (
         <rect
-          className="board-outer-frame"
-          x={frame.x}
-          y={frame.y}
-          width={frame.width}
-          height={frame.height}
+          className="board-bevel"
+          x={6}
+          y={6}
+          width={width - 12}
+          height={height - 12}
+          rx={5}
         />
+      )}
+      {frame && (
+        <>
+          <rect
+            className="board-double-frame"
+            x={frame.x - 3.5}
+            y={frame.y - 3.5}
+            width={frame.width + 7}
+            height={frame.height + 7}
+          />
+          <rect
+            className="board-outer-frame"
+            x={frame.x}
+            y={frame.y}
+            width={frame.width}
+            height={frame.height}
+          />
+        </>
       )}
       <path className="board-grid" d={grid} />
     </g>

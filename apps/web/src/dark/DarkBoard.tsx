@@ -3,7 +3,7 @@ import {
   type DarkCell, type DarkGame, type DarkRequest, type Side,
 } from '@xiangqi/rules';
 import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { PieceDefs, WoodPiece, WoodSurface } from '../board/BoardSurface.tsx';
+import { cornerBracketsPath, PieceDefs, WoodPiece, WoodSurface } from '../board/BoardSurface.tsx';
 import { capturedPieces } from '../board/captured.ts';
 import { CapturedTray } from '../board/CapturedTray.tsx';
 import { CELL, type Point } from '../board/geometry.ts';
@@ -212,8 +212,7 @@ export function DarkBoard({
 
         {lastSquares.map((square) => {
           const { x, y } = centerOf(square);
-          const size = CELL * 0.94;
-          return <rect key={square} className="last-move" x={x - size / 2} y={y - size / 2} width={size} height={size} rx={6} />;
+          return <path key={square} className="last-move" d={cornerBracketsPath(x, y, CELL * 0.88)} />;
         })}
 
         {[...targets].filter((square) => proposed?.kind !== 'move' || square !== proposed.to).map((square) => {

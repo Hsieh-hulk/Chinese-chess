@@ -1,25 +1,25 @@
 :root {
-  --page: #efe6d5;
-  --page-light: #f6efe2;
-  --page-edge: #e2d1b2;
-  --panel: rgb(252 248 238 / 88%);
-  --panel-solid: #fcf8ee;
-  --panel-border: #cbb184;
-  --ink: #231811;
-  --muted: #6b5643;
-  --brass: #b8893a;
-  --brass-soft: #d5b270;
-  --lacquer: #8f1d1d;
-  --lacquer-hover: #731414;
-  --lacquer-deep: #4a2511;
-  --wood: #f2d8a0;
-  --wood-edge: #bd8b40;
-  --wood-dark: #8c5f28;
-  --red: #b51b1b;
-  --black: #1c2426;
-  --jade-hint: #1e7a5b;
-  --capture-hint: #c92a2a;
-  --gold-glow: #e09b1a;
+  --page: #e5d2b0;
+  --page-light: #efe0c5;
+  --page-edge: #d8be93;
+  --panel: #f7edd9;
+  --panel-solid: #faf3e4;
+  --panel-border: #b58d58;
+  --panel-frame-inner: rgb(138 93 41 / 18%);
+  --ink: #261b11;
+  --muted: #6c5339;
+  --wood-frame: #7a5022;
+  --wood-frame-soft: #9b703a;
+  --wood-dark: #7a5022;
+  --wood: #ecd19c;
+  --wood-edge: #c89a56;
+  --cinnabar: #a61b17;
+  --cinnabar-hover: #8a1612;
+  --red: #a61b17;
+  --black: #15120f;
+  --hint-move: #44694c;
+  --hint-capture: #a61b17;
+  --last-move-stroke: #7c4f22;
   --kai: 'LXGW WenKai TC', 'DFKai-SB', 'BiauKai', 'Kaiti TC', serif;
   --sans: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
   --board-ratio: 624 / 690;
@@ -36,17 +36,10 @@ body {
   margin: 0;
   min-height: 100dvh;
   background:
-    radial-gradient(circle at 50% 0%, rgb(255 250 238 / 70%) 0%, transparent 58%),
-    radial-gradient(circle at 50% 100%, rgb(179 144 92 / 18%) 0%, transparent 62%),
     repeating-linear-gradient(
       90deg,
-      rgb(160 128 84 / 3%) 0 1px,
-      transparent 1px 18px
-    ),
-    repeating-linear-gradient(
-      0deg,
-      rgb(160 128 84 / 2.5%) 0 1px,
-      transparent 1px 18px
+      rgb(126 84 36 / 2.6%) 0 1px,
+      transparent 1px 9px
     ),
     linear-gradient(180deg, var(--page-light) 0%, var(--page) 55%, var(--page-edge) 100%);
   color: var(--ink);
@@ -63,7 +56,7 @@ ol {
 }
 
 :focus-visible {
-  outline: 3px solid var(--lacquer);
+  outline: 2px solid var(--cinnabar);
   outline-offset: 2px;
 }
 
@@ -81,25 +74,28 @@ ol {
 
 .match h1 {
   padding-inline: 4px;
-  color: var(--lacquer-deep);
+  color: var(--ink);
   font-family: var(--kai);
   font-size: 1.4rem;
   line-height: 1.15;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
 }
 
 .match h1 a {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .match h1 a::before {
   content: '';
-  width: 6px;
-  height: 1em;
-  border-radius: 3px;
-  background: linear-gradient(180deg, var(--red), var(--lacquer));
+  width: 0.55em;
+  height: 0.55em;
+  border: 1.5px solid var(--cinnabar);
+  border-radius: 1px;
+  background: rgb(153 38 34 / 16%);
+  transform: rotate(45deg);
+  flex-shrink: 0;
 }
 
 /* Dark chess: half a board, lying across. */
@@ -142,12 +138,10 @@ ol {
   gap: 6px;
   min-height: 32px;
   padding: 3px 8px;
-  border: 2px solid #7d4e24;
+  border: 1.5px solid var(--wood-frame-soft);
   border-radius: 6px;
-  background:
-    linear-gradient(180deg, rgb(118 72 34 / 16%), rgb(88 50 20 / 24%)),
-    var(--panel);
-  box-shadow: inset 0 2px 6px rgb(46 26 10 / 18%);
+  background: #e4c896;
+  box-shadow: inset 0 1px 4px rgb(92 58 22 / 16%);
 }
 
 .captured-header {
@@ -175,8 +169,9 @@ ol {
   min-width: 18px;
   height: 18px;
   padding-inline: 4px;
-  border-radius: 999px;
-  background: rgb(74 37 17 / 14%);
+  border: 1px solid rgb(111 75 42 / 28%);
+  border-radius: 3px;
+  background: var(--panel-solid);
   color: var(--ink);
   font-variant-numeric: tabular-nums;
   font-size: 0.72rem;
@@ -199,12 +194,12 @@ ol {
   place-items: center;
   width: 26px;
   height: 26px;
-  border: 2px solid #8a5627;
+  border: 1.5px solid #7a5022;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #faead0, #e6ba80 62%, #bd7f3e);
+  background: radial-gradient(circle at 35% 28%, #f8e8c6, #ebd09a 62%, #d4ab68);
   box-shadow:
-    inset 0 0 0 2px currentColor,
-    0 2px 4px rgb(35 24 17 / 32%);
+    inset 0 0 0 1.5px #7a5022,
+    0 1px 2px rgb(59 35 11 / 26%);
   font-family: var(--kai);
   font-size: 0.92rem;
   font-weight: 700;
@@ -212,14 +207,14 @@ ol {
 }
 
 .captured-token.piece-red {
-  color: #a91515;
+  color: var(--red);
 }
 
 .captured-token.piece-black {
-  color: #1b1410;
+  color: var(--black);
 }
 
-/* Landscape / tablet screens: flanking vertical carved wooden racks. */
+/* Landscape / tablet screens: flanking vertical wooden trays. */
 @media (min-width: 560px) {
   .board-arena {
     grid-template-columns: var(--tray-width) minmax(0, 1fr) var(--tray-width);
@@ -248,7 +243,7 @@ ol {
     gap: 3px;
     padding-bottom: 6px;
     width: 100%;
-    border-bottom: 1px solid rgb(125 78 36 / 38%);
+    border-bottom: 1px solid rgb(111 75 42 / 30%);
   }
 
   .captured-pieces {
@@ -379,11 +374,11 @@ ol {
   justify-self: center;
   width: min(100%, (100dvh - 16px) * (var(--board-ratio)));
   height: auto;
-  border: 4px solid var(--lacquer-deep);
-  border-radius: 6px;
+  border: 0;
+  border-radius: 8px;
   box-shadow:
-    inset 0 0 0 1px var(--brass),
-    0 8px 24px rgb(45 24 10 / 24%);
+    0 6px 18px rgb(74 44 16 / 24%),
+    0 2px 4px rgb(74 44 16 / 16%);
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -394,31 +389,62 @@ ol {
   fill: url(#board-wood);
 }
 
+.board-wood-filter {
+  opacity: 0.24;
+}
+
 .board-wood-grain-overlay {
-  opacity: 0.75;
+  opacity: 0.42;
 }
 
 .board-grain {
   fill: none;
-  stroke: #7a4c1d;
+  stroke: #8a5c28;
   stroke-linecap: round;
+}
+
+.board-slab-light {
+  fill: none;
+  stroke: #faebd0;
+  stroke-width: 4;
+  opacity: 0.72;
+}
+
+.board-slab-shadow {
+  fill: none;
+  stroke: #9b6e34;
+  stroke-width: 4.5;
+  opacity: 0.72;
+}
+
+.board-slab-edge {
+  fill: none;
+  stroke: #8a5d29;
+  stroke-width: 1.5;
 }
 
 .board-bevel {
   fill: none;
-  stroke: rgb(74 37 17 / 32%);
-  stroke-width: 1.5;
+  stroke: rgb(138 93 41 / 24%);
+  stroke-width: 1;
+}
+
+.board-double-frame {
+  fill: none;
+  stroke: #8a5e2d;
+  stroke-width: 1.1;
+  opacity: 0.75;
 }
 
 .board-outer-frame {
   fill: none;
-  stroke: #47290e;
-  stroke-width: 2.5;
+  stroke: #6e461d;
+  stroke-width: 2.4;
 }
 
 .board-grid {
   fill: none;
-  stroke: #5c3715;
+  stroke: #7a5023;
   stroke-width: 1.6;
 }
 
@@ -431,35 +457,34 @@ ol {
 }
 
 .river {
-  fill: #4f3117;
-  font-size: 32px;
-  letter-spacing: 0.3em;
-  opacity: 0.86;
+  fill: #7a5023;
+  font-size: 33px;
+  letter-spacing: 0.28em;
+  opacity: 0.9;
 }
 
 /* Drawn above the pieces, which often stand on the river's banks. */
 .announcement {
   fill: var(--red);
-  stroke: #fdf5e3;
-  stroke-width: 12;
+  stroke: #f5e3be;
+  stroke-width: 8;
   stroke-linejoin: round;
   paint-order: stroke;
-  font-size: 50px;
+  font-size: 46px;
   opacity: 1;
   pointer-events: none;
-  animation: announce 320ms ease-out;
+  animation: announce 200ms ease-out;
 }
 
 .announcement.is-brief {
   animation:
-    announce 320ms ease-out,
-    withdraw 300ms ease-in 1400ms forwards;
+    announce 200ms ease-out,
+    withdraw 240ms ease-in 1400ms forwards;
 }
 
 @keyframes announce {
   from {
     opacity: 0;
-    letter-spacing: 1em;
   }
 }
 
@@ -470,13 +495,16 @@ ol {
 }
 
 .last-move {
-  fill: rgb(224 155 26 / 16%);
-  stroke: var(--gold-glow);
-  stroke-width: 3;
+  fill: none;
+  stroke: var(--last-move-stroke);
+  stroke-width: 2.2;
+  stroke-linecap: square;
+  opacity: 0.85;
+  pointer-events: none;
 }
 
 .piece {
-  transition: transform 180ms ease-out;
+  transition: transform 160ms ease-out;
   pointer-events: none;
 }
 
@@ -485,58 +513,55 @@ ol {
 }
 
 .piece-shadow {
-  fill: #24140a;
-  opacity: 0.36;
+  fill: #3b230b;
+  opacity: 0.34;
 }
 
 .is-dragged .piece-shadow {
-  opacity: 0.25;
-  transform: translateY(7px);
+  opacity: 0.22;
+  transform: translate(3px, 5px);
 }
 
 .piece-body {
   fill: url(#piece-wood-face);
-  stroke: #8d5827;
-  stroke-width: 2.1;
+  stroke: #7a5022;
+  stroke-width: 1.8;
 }
 
 .piece-grain {
   fill: url(#wood-grain-pattern);
-  opacity: 0.55;
+  opacity: 0.36;
 }
 
 .piece-bevel {
   fill: none;
-  stroke: rgb(255 236 205 / 55%);
-  stroke-width: 1.4;
+  stroke: rgb(255 248 232 / 58%);
+  stroke-width: 1.3;
 }
 
 .is-selected .piece-body,
 .is-dragged .piece-body {
-  stroke: var(--gold-glow);
-  stroke-width: 4;
+  stroke: var(--cinnabar);
+  stroke-width: 3;
 }
 
 .is-proposed .piece-body {
-  stroke: var(--lacquer);
-  stroke-width: 4;
-  stroke-dasharray: 8 5;
+  stroke: var(--cinnabar);
+  stroke-width: 3;
+  stroke-dasharray: 6 4;
 }
 
-.piece-fret-outer,
-.piece-fret-inner {
+.piece-groove {
   fill: none;
-  stroke: currentColor;
-  stroke-width: 1.25;
-  opacity: 0.85;
+  stroke: #7a5022;
+  stroke-width: 1.8;
+  opacity: 0.84;
 }
 
-.piece-fret-band {
+.piece-groove-highlight {
   fill: none;
-  stroke: currentColor;
-  stroke-width: 3.4;
-  stroke-dasharray: 4.2 2.2;
-  opacity: 0.78;
+  stroke: rgb(255 244 220 / 52%);
+  stroke-width: 1;
 }
 
 .piece-face {
@@ -545,84 +570,100 @@ ol {
 
 .piece-glyph {
   fill: currentColor;
-  font-size: 32px;
+  font-size: 34px;
 }
 
 .piece-red {
-  color: #a91515;
+  color: var(--red);
 }
 
 .piece-black {
-  color: #1b1410;
+  color: var(--black);
 }
 
-/* Turned dark walnut wood back matching the all-wood carved pieces. */
+/* Turned natural pale-wood back matching the front piece set, with blind-carved wood detail. */
 .piece-hidden {
-  color: #d6a764;
+  color: #855726;
 }
 
 .piece-hidden .piece-body {
   fill: url(#piece-wood-back);
-  stroke: #b88248;
-  stroke-width: 2.2;
+  stroke: #7a5022;
+  stroke-width: 1.8;
+}
+
+.piece-hidden .piece-grain {
+  opacity: 0.42;
 }
 
 .piece-hidden .piece-bevel {
-  stroke: rgb(243 206 152 / 32%);
+  stroke: rgb(255 248 232 / 52%);
 }
 
-.piece-hidden .piece-fret-band {
-  opacity: 0.65;
+.piece-hidden .piece-groove {
+  stroke: #7a5022;
+  opacity: 0.7;
+}
+
+.piece-hidden .piece-groove-highlight {
+  stroke: rgb(255 244 220 / 45%);
+}
+
+.piece-back-face {
+  fill: url(#piece-wood-back-inner);
 }
 
 .piece-back-medallion {
-  fill: rgb(42 20 8 / 38%);
-  stroke: #c99652;
-  stroke-width: 1.3;
+  fill: none;
+  stroke: #855726;
+  stroke-width: 1.1;
+  opacity: 0.48;
 }
 
 .piece-back-emblem {
   fill: none;
-  stroke: #d6a764;
-  stroke-width: 1.5;
-  stroke-linejoin: round;
+  stroke: #855726;
+  stroke-width: 1.2;
+  opacity: 0.44;
 }
 
-/* Balanced full-zone target indicators so players see the entire clickable block. */
+.piece-back-dot {
+  fill: #855726;
+  opacity: 0.48;
+}
+
+/* Calm, restrained move target indicators that preserve the raw wood surface. */
 .hint-zone {
-  fill: rgb(30 122 91 / 20%);
-  stroke: rgb(30 122 91 / 68%);
-  stroke-width: 2;
-  stroke-dasharray: 6 4;
+  fill: rgb(68 105 76 / 11%);
+  stroke: rgb(68 105 76 / 38%);
+  stroke-width: 1.4;
   pointer-events: none;
 }
 
 .hint-capture-zone {
-  fill: rgb(201 42 42 / 22%);
-  stroke: rgb(201 42 42 / 78%);
-  stroke-width: 2.4;
+  fill: rgb(166 27 23 / 12%);
+  stroke: none;
   pointer-events: none;
 }
 
 .hint-zone.is-drop-target,
 .hint-capture-zone.is-drop-target {
-  fill: rgb(224 155 26 / 38%);
-  stroke: var(--gold-glow);
-  stroke-width: 3.5;
-  stroke-dasharray: none;
+  fill: rgb(156 104 44 / 24%);
+  stroke: #7a5022;
+  stroke-width: 2.2;
 }
 
 .hint {
-  fill: var(--jade-hint);
-  opacity: 0.9;
+  fill: var(--hint-move);
+  opacity: 0.78;
   pointer-events: none;
 }
 
 .hint-capture {
   fill: none;
-  stroke: var(--capture-hint);
-  stroke-width: 3.5;
-  stroke-dasharray: 10 6;
+  stroke: var(--hint-capture);
+  stroke-width: 2.4;
+  opacity: 0.85;
   pointer-events: none;
 }
 
@@ -639,8 +680,8 @@ ol {
 }
 
 .hit:focus-visible {
-  stroke: var(--lacquer);
-  stroke-width: 4;
+  stroke: var(--cinnabar);
+  stroke-width: 3;
 }
 
 /* Players and record */
@@ -664,28 +705,27 @@ h1 a {
   grid-template-columns: auto 1fr auto;
   column-gap: 10px;
   align-items: center;
-  padding: 4px 8px;
+  padding: 5px 10px;
   border: 1.5px solid var(--panel-border);
-  border-left: 4px solid var(--brass);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--panel);
-  box-shadow: 0 2px 8px rgb(45 24 10 / 8%);
+  box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px rgb(138 98 54 / 14%);
 }
 
 .player-red {
-  border-left-color: var(--red);
+  border-color: rgb(158 34 30 / 48%);
 }
 
 .player-black {
-  border-left-color: var(--black);
+  border-color: rgb(33 28 24 / 42%);
 }
 
 .player.is-active {
-  border-color: var(--brass);
-  background: linear-gradient(90deg, rgb(255 249 232 / 96%), var(--panel));
+  border-color: var(--wood-frame);
+  background: var(--panel-solid);
   box-shadow:
-    0 0 0 1px rgb(184 137 58 / 38%),
-    0 4px 12px rgb(143 29 29 / 12%);
+    inset 0 0 0 2px var(--panel-solid),
+    inset 0 0 0 3px rgb(153 38 34 / 30%);
 }
 
 .player-seal {
@@ -694,10 +734,10 @@ h1 a {
   place-items: center;
   width: 34px;
   height: 34px;
-  border: 2px solid var(--wood-dark);
+  border: 1.5px solid #7a5022;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff4d6, #e9c987 65%, #c59148);
-  box-shadow: 0 2px 4px rgb(35 24 17 / 22%);
+  background: radial-gradient(circle at 35% 28%, #f8e8c6, #ebd09a 62%, #d4ab68);
+  box-shadow: inset 0 0 0 1.5px #7a5022;
   font-family: var(--kai);
   font-size: 1.2rem;
   font-weight: 700;
@@ -711,8 +751,12 @@ h1 a {
   color: var(--black);
 }
 
+.player-undecided .player-seal {
+  color: var(--wood-frame);
+}
+
 .player.is-active .player-seal {
-  outline: 2.5px solid var(--gold-glow);
+  outline: 2px solid var(--cinnabar);
   outline-offset: 2px;
 }
 
@@ -757,12 +801,11 @@ h1 a {
   flex-direction: column;
   gap: 4px;
   min-height: 0;
-  padding: 6px 8px;
+  padding: 8px 10px;
   border: 1.5px solid var(--panel-border);
-  border-top: 3px solid var(--brass);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--panel);
-  box-shadow: 0 2px 8px rgb(45 24 10 / 8%);
+  box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 4px var(--panel-frame-inner);
 }
 
 .status {
@@ -796,7 +839,7 @@ h1 a {
   display: grid;
   grid-template-columns: 2.2rem 1fr 1fr;
   padding-block: 1px;
-  border-bottom: 1px dashed rgb(184 137 58 / 24%);
+  border-bottom: 1px dashed rgb(111 75 42 / 24%);
   font-variant-numeric: tabular-nums;
 }
 
@@ -826,29 +869,23 @@ button,
   justify-content: center;
   min-height: 44px;
   padding: 8px 14px;
-  border: 1.5px solid var(--panel-border);
-  border-radius: 6px;
-  background: linear-gradient(180deg, #fffdf8, #f2e8d4);
+  border: 1.5px solid #a67c46;
+  border-radius: 4px;
+  background: #f4e5c8;
   color: var(--ink);
-  box-shadow: 0 2px 4px rgb(45 24 10 / 8%);
   font: inherit;
   font-size: 0.9375rem;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 button:hover:not(:disabled),
 .button:hover {
-  border-color: var(--brass);
-  background: linear-gradient(180deg, #fff, #f8efe0);
-}
-
-button:active:not(:disabled),
-.button:active {
-  transform: translateY(1px);
+  border-color: var(--wood-frame);
+  background: #ebd7b0;
 }
 
 button:disabled {
@@ -858,16 +895,15 @@ button:disabled {
 
 button.is-primary,
 .button.is-primary {
-  border-color: #6b1313;
-  background: linear-gradient(180deg, #a62424, var(--lacquer));
-  color: #fff8ec;
-  box-shadow: 0 3px 8px rgb(115 20 20 / 26%);
+  border-color: #7d1512;
+  background: var(--cinnabar);
+  color: #fdf6e8;
 }
 
 button.is-primary:hover:not(:disabled),
 .button.is-primary:hover {
-  border-color: #540f0f;
-  background: linear-gradient(180deg, #b52b2b, var(--lacquer-hover));
+  border-color: #63100e;
+  background: var(--cinnabar-hover);
 }
 
 @media (min-width: 900px) and (min-height: 560px) and (min-aspect-ratio: 1) {
@@ -912,7 +948,6 @@ button.is-primary:hover:not(:disabled),
   margin-left: -8px;
   border-color: transparent;
   background: none;
-  box-shadow: none;
   font-size: 1rem;
   font-weight: 500;
 }
@@ -922,7 +957,7 @@ button.is-primary:hover:not(:disabled),
 }
 
 .moves li button[aria-current] {
-  border-color: var(--brass);
+  border-color: var(--wood-frame-soft);
   background: var(--wood);
 }
 
@@ -935,7 +970,7 @@ button.is-primary:hover:not(:disabled),
   gap: 8px;
   width: 100%;
   padding-top: 8px;
-  border-top: 2px solid var(--brass);
+  border-top: 3px double var(--panel-border);
   scroll-margin-bottom: 12px;
 }
 
@@ -975,9 +1010,9 @@ button.is-primary:hover:not(:disabled),
 .spoken {
   align-self: start;
   padding: 6px 12px;
-  border: 1.5px solid var(--brass);
-  border-radius: 6px;
-  background: #fff8e8;
+  border: 1.5px solid var(--panel-border);
+  border-radius: 4px;
+  background: var(--panel-solid);
 }
 
 .board-frame {
@@ -1003,10 +1038,9 @@ button.is-primary:hover:not(:disabled),
   position: absolute;
   left: 100%;
   padding: 2px 10px;
-  border: 1px solid var(--brass-soft);
-  border-radius: 999px;
-  background: rgb(252 248 238 / 92%);
-  box-shadow: 0 2px 6px rgb(35 24 17 / 14%);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: rgb(245 236 219 / 94%);
   font-weight: 600;
   white-space: nowrap;
   animation: drift 8s linear forwards;
@@ -1032,9 +1066,9 @@ button.is-primary:hover:not(:disabled),
   margin: 0;
   padding: 16px 20px;
   border: 1.5px solid var(--panel-border);
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--panel);
-  box-shadow: 0 4px 14px rgb(45 24 10 / 8%);
+  box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 4px var(--panel-frame-inner);
 }
 
 .stats div {
@@ -1068,7 +1102,7 @@ button.is-primary:hover:not(:disabled),
 .page h2 {
   margin: 0;
   padding-top: 22px;
-  border-top: 2px solid var(--brass);
+  border-top: 3px double var(--panel-border);
   font-family: var(--kai);
   font-size: 1.75rem;
   line-height: 1.2;
@@ -1083,8 +1117,9 @@ button.is-primary:hover:not(:disabled),
   padding: 0;
   list-style: none;
   border: 1.5px solid var(--panel-border);
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--panel);
+  box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 4px var(--panel-frame-inner);
   overflow: hidden;
 }
 
@@ -1093,7 +1128,7 @@ button.is-primary:hover:not(:disabled),
   grid-template-columns: 2.75rem 1fr;
   align-items: center;
   padding: 12px 14px;
-  border-bottom: 1px solid rgb(184 137 58 / 22%);
+  border-bottom: 1px solid rgb(111 75 42 / 22%);
   color: var(--ink);
   text-decoration: none;
 }
@@ -1103,7 +1138,7 @@ button.is-primary:hover:not(:disabled),
 }
 
 .match-item:hover {
-  background: #fff6e4;
+  background: #eadbc1;
 }
 
 .match-outcome {
@@ -1136,19 +1171,55 @@ button.is-primary:hover:not(:disabled),
 .home h2,
 .page h1 {
   margin: 0;
-  color: var(--lacquer-deep);
+  color: var(--ink);
   font-family: var(--kai);
   line-height: 1.2;
 }
 
 .home h1 {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
   font-size: clamp(2.75rem, 12vw, 4.5rem);
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
+}
+
+.title-stamp {
+  display: inline-grid;
+  place-items: center;
+  width: 0.72em;
+  height: 0.72em;
+  border: 2px solid var(--cinnabar);
+  border-radius: 2px;
+  background: rgb(153 38 34 / 8%);
+  color: var(--cinnabar);
+  font-family: var(--kai);
+  font-size: 0.44em;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  transform: translateY(-0.08em);
 }
 
 .home h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgb(111 75 42 / 26%);
   font-size: 1.65rem;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
+}
+
+.home h2::before {
+  content: '';
+  width: 0.45em;
+  height: 0.45em;
+  border: 1.5px solid var(--cinnabar);
+  border-radius: 1px;
+  background: var(--cinnabar);
+  flex-shrink: 0;
 }
 
 .home section,
@@ -1158,10 +1229,9 @@ button.is-primary:hover:not(:disabled),
   justify-items: start;
   padding: 20px 22px;
   border: 1.5px solid var(--panel-border);
-  border-left: 4px solid var(--brass);
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--panel);
-  box-shadow: 0 4px 14px rgb(45 24 10 / 8%);
+  box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 4px var(--panel-frame-inner);
 }
 
 .home > .actions {
@@ -1201,13 +1271,14 @@ button.is-primary:hover:not(:disabled),
     align-self: center;
     width: min(100%, 400px);
     aspect-ratio: 1;
-    border: 16px solid var(--wood-dark);
+    border: 8px solid #7a5022;
     border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #fff4d6, #efd093 58%, #c9954c);
+    background: radial-gradient(circle at 35% 28%, #f8e8c6, #ebd09a 58%, #cc9f5a);
     box-shadow:
-      inset 0 0 0 24px rgb(255 244 214 / 35%),
-      inset 0 0 0 34px var(--red),
-      0 18px 34px rgb(45 24 10 / 28%);
+      inset 0 0 0 22px rgb(255 246 226 / 28%),
+      inset 0 0 0 32px #7a5022,
+      inset 0 0 0 37px rgb(255 244 220 / 48%),
+      0 10px 24px rgb(74 44 16 / 24%);
     color: var(--red);
     font-family: var(--kai);
     font-size: clamp(9rem, 16vw, 13.5rem);
@@ -1245,7 +1316,7 @@ button.is-primary:hover:not(:disabled),
   min-height: 44px;
   padding: 8px 16px;
   border: 1.5px solid var(--panel-border);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--panel-solid);
   font-size: 0.9375rem;
   font-weight: 500;
@@ -1253,13 +1324,13 @@ button.is-primary:hover:not(:disabled),
 }
 
 .choice input:checked + span {
-  border-color: #6b1313;
-  background: linear-gradient(180deg, #a62424, var(--lacquer));
-  color: #fff8ec;
+  border-color: #7d1512;
+  background: var(--cinnabar);
+  color: #fdf6e8;
 }
 
 .choice input:focus-visible + span {
-  outline: 3px solid var(--lacquer);
+  outline: 2px solid var(--cinnabar);
   outline-offset: 2px;
 }
 
@@ -1274,8 +1345,8 @@ button.is-primary:hover:not(:disabled),
   min-height: 44px;
   padding: 8px 14px;
   border: 1.5px solid var(--panel-border);
-  border-radius: 6px;
-  background: #fffdf8;
+  border-radius: 4px;
+  background: #f8f1e4;
   color: var(--ink);
   font: inherit;
   font-size: 1.0625rem;
@@ -1292,7 +1363,7 @@ button.is-primary:hover:not(:disabled),
 
 .page h1 {
   font-size: 2.25rem;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
 }
 
 .page .actions {
@@ -1309,7 +1380,7 @@ button.is-primary:hover:not(:disabled),
 
 .room-terms {
   padding-top: 18px;
-  border-top: 2px solid var(--brass);
+  border-top: 3px double var(--panel-border);
   color: var(--muted);
 }
 

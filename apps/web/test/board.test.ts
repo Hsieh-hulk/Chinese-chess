@@ -4,6 +4,7 @@ import { capturedPieces } from '../src/board/captured.ts';
 import { CELL, pointToSquare, squareToPoint, VIEW_HEIGHT, VIEW_WIDTH } from '../src/board/geometry.ts';
 import { clientToSvgPoint, resolveTargetSquare } from '../src/board/touchTarget.ts';
 import { trackPieces } from '../src/board/trackPieces.ts';
+import { cornerBracketsPath, verticalGrainPaths } from '../src/board/BoardSurface.tsx';
 import { cueFor } from '../src/sound/cues.ts';
 import { pointToDarkSquare } from '../src/dark/DarkBoard.tsx';
 
@@ -155,5 +156,79 @@ describe('pointToDarkSquare', () => {
     expect(pointToDarkSquare({ x: 5, y: 50 })).toBeNull();
     expect(pointToDarkSquare({ x: 12 + 8 * CELL, y: 50 })).toBeNull();
     expect(pointToDarkSquare({ x: 50, y: 12 + 4 * CELL })).toBeNull();
+  });
+});
+
+describe('board ornament paths', () => {
+  const pointsOf = (d: string): [number, number][] => {
+    const tokens = d.match(/[MLHV]|-?\d+(?:\.\d+)?/g) ?? [];
+    const points: [number, number][] = [];
+    let x = 0;
+    let y = 0;
+    let cmd = '';
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i]!;
+      if (/^[MLHV]$/.test(token)) {
+        cmd = token;
+        continue;
+      }
+      const value = Number(token);
+      if (cmd === 'M' || cmd === 'L') {
+        x = value;
+        y = Number(tokens[++i]);
+        points.push([x, y]);
+      } else if (cmd === 'H') {
+        x = value;
+        points.push([x, y]);
+      } else if (cmd === 'V') {
+        y = value;
+        points.push([x, y]);
+      }
+    }
+    return points;
+  };
+
+  test('cornerBracketsPath draws four symmetric corner brackets within bounds', () => {
+    const path = cornerBracketsPath(100, 100, 60);
+    expect(path.match(/M/g)).toHaveLength(4);
+    const points = pointsOf(path);
+    expect(points.length).toBeGreaterThanOrEqual(8);
+    for (const [x, y] of points) {
+      expect(x).toBeGreaterThanOrEqual(70);
+      expect(x).toBeLessThanOrEqual(130);
+      expect(y).toBeGreaterThanOrEqual(70);
+      expect(y).toBeLessThanOrEqual(130);
+    }
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    expect(Math.min(...xs)).toBe(70);
+    expect(Math.max(...xs)).toBe(130);
+    expect(Math.min(...ys)).toBe(70);
+    expect(Math.max(...ys)).toBe(130);
+    const pointSet = new Set(points.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`));
+    for (const [x, y] of points) {
+      expect(pointSet.has(`${(200 - x).toFixed(2)},${y.toFixed(2)}`)).toBe(true);
+      expect(pointSet.has(`${x.toFixed(2)},${(200 - y).toFixed(2)}`)).toBe(true);
+    }
+  });
+
+  test('verticalGrainPaths deterministically spans board height with subtle opacities', () => {
+    const first = verticalGrainPaths(624, 690);
+    const second = verticalGrainPaths(624, 690);
+    expect(first).toEqual(second);
+    expect(first.length).toBeGreaterThanOrEqual(16);
+    for (const line of first) {
+      expect(line.opacity).toBeGreaterThan(0);
+      expect(line.opacity).toBeLessThanOrEqual(0.14);
+      const numbers = line.d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+      expect(numbers.length).toBe(8);
+      const [x0, y0, c1x, , c2x, , x3, y3] = numbers;
+      expect(y0).toBe(0);
+      expect(y3).toBe(690);
+      for (const x of [x0!, c1x!, c2x!, x3!]) {
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThanOrEqual(624);
+      }
+    }
   });
 });

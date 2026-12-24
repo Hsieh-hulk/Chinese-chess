@@ -119,7 +119,7 @@ export function Home({ connection, staticOnly = STATIC_ONLY }: { connection: Con
   const activeRoom = staticOnly ? null : readActiveRoom();
   return (
     <main className="home">
-      <h1>象棋</h1>
+      <h1>象棋<span className="title-stamp" aria-hidden="true">弈</span></h1>
       <span className="home-seal" aria-hidden="true">帥</span>
       {activeRoom && <Link to={`/room/${activeRoom}`} className="button is-primary">回到進行中的對局</Link>}
       {!staticOnly && (

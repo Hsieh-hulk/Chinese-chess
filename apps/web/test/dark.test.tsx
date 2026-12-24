@@ -98,6 +98,18 @@ describe('on one device', () => {
     expect(screen.getByRole('complementary', { name: '黑方吃子' })).toBeTruthy();
   });
 
+  test('renders beveled pale-wood slab without crowded bevel and pale-wood backs for hidden pieces', () => {
+    const { container } = render(<DarkLocalGame createDeal={() => DEAL} />);
+    expect(container.querySelector('.board-wood')).toBeTruthy();
+    expect(container.querySelector('.board-wood-filter')).toBeTruthy();
+    expect(container.querySelector('.board-slab-light')).toBeTruthy();
+    expect(container.querySelector('.board-slab-shadow')).toBeTruthy();
+    expect(container.querySelector('.board-bevel')).toBeNull();
+    expect(container.querySelectorAll('.piece-hidden')).toHaveLength(32);
+    expect(container.querySelectorAll('.piece-hidden .piece-back-face')).toHaveLength(32);
+    expect(container.querySelectorAll('.piece-hidden .piece-back-emblem')).toHaveLength(32);
+  });
+
   test('supports dragging a face-up piece and cancels drops outside the board', () => {
     start();
     for (const square of ['b0', 'a3', 'b1', 'a2', 'a1']) flip(square);

@@ -3,7 +3,7 @@ import {
 } from '@xiangqi/rules';
 import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { SIDE_NAMES } from '../labels.ts';
-import { BoardSurface, PieceDefs, WoodPiece } from './BoardSurface.tsx';
+import { BoardSurface, cornerBracketsPath, PieceDefs, WoodPiece } from './BoardSurface.tsx';
 import { capturedPieces } from './captured.ts';
 import { CapturedTray } from './CapturedTray.tsx';
 import {
@@ -157,25 +157,14 @@ export function Board({
         {!isOver && (
           <g className="river" aria-hidden="true">
             <text x={columnX(2)} y={RIVER_Y}>楚河</text>
-            <text x={columnX(6)} y={RIVER_Y}>漢界</text>
+            <text x={columnX(6)} y={RIVER_Y} transform={`rotate(180 ${columnX(6)} ${RIVER_Y})`}>漢界</text>
           </g>
         )}
 
         {lastMove &&
           [lastMove.from, lastMove.to].map((square) => {
             const { x, y } = squareToPoint(square, flipped);
-            const size = CELL * 0.94;
-            return (
-              <rect
-                key={square}
-                className="last-move"
-                x={x - size / 2}
-                y={y - size / 2}
-                width={size}
-                height={size}
-                rx={6}
-              />
-            );
+            return <path key={square} className="last-move" d={cornerBracketsPath(x, y, CELL * 0.88)} />;
           })}
 
         {[...targets].filter((square) => square !== proposed).map((square) => {
