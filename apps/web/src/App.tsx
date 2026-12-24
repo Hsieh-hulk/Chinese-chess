@@ -11,40 +11,42 @@ import { Ranked } from './pages/Ranked.tsx';
 import { Replay } from './pages/Replay.tsx';
 import { Watch } from './pages/Watch.tsx';
 import { WatchList } from './pages/WatchList.tsx';
-import { useRoute } from './router.tsx';
+import { HashRouting, useRoute } from './router.tsx';
+import { STATIC_ONLY } from './site.ts';
 import type { Cue } from './sound/cues.ts';
 
 interface AppProps {
   readonly connection: Connection;
   readonly playCue?: (cue: Cue) => void;
+  readonly staticOnly?: boolean;
 }
 
-export function App({ connection, playCue }: AppProps) {
-  const route = useRoute();
-  switch (route.page) {
-    case 'local':
-      return <LocalGame playCue={playCue} />;
-    case 'room':
-      return <OnlineRoom key={route.code} connection={connection} code={route.code} playCue={playCue} />;
-    case 'computer':
-      return <ComputerPage playCue={playCue} />;
-    case 'dark':
-      return <DarkLocalGame playCue={playCue} />;
-    case 'dark-computer':
-      return <DarkComputerPage playCue={playCue} />;
-    case 'privacy':
-      return <Privacy />;
-    case 'ranked':
-      return <Ranked connection={connection} />;
-    case 'watch-list':
-      return <WatchList connection={connection} />;
-    case 'watch':
-      return <Watch key={route.code} connection={connection} code={route.code} playCue={playCue} />;
-    case 'me':
-      return <Me connection={connection} />;
-    case 'match':
-      return <Replay key={route.id} connection={connection} id={route.id} playCue={playCue} />;
-    case 'home':
-      return <Home connection={connection} />;
-  }
+export function App({ connection, playCue, staticOnly = STATIC_ONLY }: AppProps) {
+  const route = useRoute(staticOnly);
+  const renderPage = () => {
+    if (route.page === 'local') return <LocalGame playCue={playCue} />;
+    if (route.page === 'computer') return <ComputerPage playCue={playCue} />;
+    if (route.page === 'dark') return <DarkLocalGame playCue={playCue} />;
+    if (route.page === 'dark-computer') return <DarkComputerPage playCue={playCue} />;
+    if (staticOnly) return <Home connection={connection} staticOnly={staticOnly} />;
+    switch (route.page) {
+      case 'room':
+        return <OnlineRoom key={route.code} connection={connection} code={route.code} playCue={playCue} />;
+      case 'privacy':
+        return <Privacy />;
+      case 'ranked':
+        return <Ranked connection={connection} />;
+      case 'watch-list':
+        return <WatchList connection={connection} />;
+      case 'watch':
+        return <Watch key={route.code} connection={connection} code={route.code} playCue={playCue} />;
+      case 'me':
+        return <Me connection={connection} />;
+      case 'match':
+        return <Replay key={route.id} connection={connection} id={route.id} playCue={playCue} />;
+      case 'home':
+        return <Home connection={connection} staticOnly={staticOnly} />;
+    }
+  };
+  return <HashRouting.Provider value={staticOnly}>{renderPage()}</HashRouting.Provider>;
 }

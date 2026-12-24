@@ -1,4 +1,5 @@
-import { useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
+import { createContext, useContext, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
+import { STATIC_ONLY } from './site.ts';
 
 export type Route =
   | { readonly page: 'home' }
@@ -31,32 +32,47 @@ export function parseRoute(path: string): Route {
   return code ? { page: 'room', code } : { page: 'home' };
 }
 
+/** Extracts a route path from a URL hash like `#/computer`, defaulting to `/`. */
+export function hashPath(hash: string): string {
+  const stripped = hash.startsWith('#') ? hash.slice(1) : hash;
+  return stripped.startsWith('/') ? stripped : '/';
+}
+
+export const HashRouting = createContext(STATIC_ONLY);
+
+export const routeHref = (path: string, useHash = STATIC_ONLY): string => (useHash ? `#${path}` : path);
+
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   window.addEventListener('popstate', listener);
+  window.addEventListener('hashchange', listener);
   return () => {
     listeners.delete(listener);
     window.removeEventListener('popstate', listener);
+    window.removeEventListener('hashchange', listener);
   };
 }
 
 /** `replace` leaves the current page out of the history, so that Back does not return to it. */
-export function navigate(path: string, { replace = false } = {}): void {
-  if (replace) window.history.replaceState(null, '', path);
-  else window.history.pushState(null, '', path);
+export function navigate(path: string, { replace = false, useHash = STATIC_ONLY } = {}): void {
+  const target = routeHref(path, useHash);
+  if (replace) window.history.replaceState(null, '', target);
+  else window.history.pushState(null, '', target);
   listeners.forEach((listener) => listener());
 }
 
-export const useRoute = (): Route => parseRoute(useSyncExternalStore(subscribe, () => window.location.pathname));
+export const useRoute = (useHash = STATIC_ONLY): Route =>
+  parseRoute(useSyncExternalStore(subscribe, () => (useHash ? hashPath(window.location.hash) : window.location.pathname)));
 
 export function Link({ to, className, children }: { to: string; className?: string; children: ReactNode }) {
+  const useHash = useContext(HashRouting);
   const handleClick = (event: MouseEvent) => {
     // Leave new tabs and windows to the browser.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    navigate(to);
+    navigate(to, { useHash });
   };
-  return <a href={to} className={className} onClick={handleClick}>{children}</a>;
+  return <a href={routeHref(to, useHash)} className={className} onClick={handleClick}>{children}</a>;
 }

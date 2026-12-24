@@ -6,6 +6,7 @@ import type { Connection, RequestError } from './online/connection.ts';
 import { errorMessage } from './online/errors.ts';
 import { GAME_NAMES } from './played.ts';
 import { Link, navigate } from './router.tsx';
+import { STATIC_ONLY } from './site.ts';
 
 type RoomOptions = ClientPayload<'room:create'>;
 
@@ -114,18 +115,20 @@ function JoinRoom() {
   );
 }
 
-export function Home({ connection }: { connection: Connection }) {
-  const activeRoom = readActiveRoom();
+export function Home({ connection, staticOnly = STATIC_ONLY }: { connection: Connection; staticOnly?: boolean }) {
+  const activeRoom = staticOnly ? null : readActiveRoom();
   return (
     <main className="home">
       <h1>象棋</h1>
       <span className="home-seal" aria-hidden="true">帥</span>
       {activeRoom && <Link to={`/room/${activeRoom}`} className="button is-primary">回到進行中的對局</Link>}
-      <section>
-        <h2>排位賽</h2>
-        <p>依實力自動配對，勝負會改變積分。</p>
-        <Link to="/ranked" className="button is-primary">開始配對</Link>
-      </section>
+      {!staticOnly && (
+        <section>
+          <h2>排位賽</h2>
+          <p>依實力自動配對，勝負會改變積分。</p>
+          <Link to="/ranked" className="button is-primary">開始配對</Link>
+        </section>
+      )}
       <section>
         <h2>象棋</h2>
         <p>和電腦對戰，或兩人輪流使用同一台裝置。不計積分。</p>
@@ -142,13 +145,19 @@ export function Home({ connection }: { connection: Connection }) {
           <Link to="/dark" className="button">同一台裝置玩暗棋</Link>
         </div>
       </section>
-      <CreateRoom connection={connection} />
-      <JoinRoom />
-      <div className="actions">
-        <Link to="/watch" className="button">觀戰</Link>
-        <Link to="/me" className="button">我的戰績</Link>
-        <Link to="/privacy" className="button">隱私說明</Link>
-      </div>
+      {staticOnly ? (
+        <p className="room-terms">目前為靜態試玩版，開放電腦對戰與同機雙人對弈。</p>
+      ) : (
+        <>
+          <CreateRoom connection={connection} />
+          <JoinRoom />
+          <div className="actions">
+            <Link to="/watch" className="button">觀戰</Link>
+            <Link to="/me" className="button">我的戰績</Link>
+            <Link to="/privacy" className="button">隱私說明</Link>
+          </div>
+        </>
+      )}
     </main>
   );
 }

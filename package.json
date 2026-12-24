@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "build": "npm run build -w @xiangqi/web",
+    "build:pages": "npm run build:pages -w @xiangqi/web",
     "test:e2e": "playwright test",
     "verify": "npm run lint && npm run typecheck && npm run test:coverage && npm run build"
   },
