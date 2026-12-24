@@ -7,6 +7,8 @@ interface PlayedBoardProps {
   readonly played: Played;
   /** Dark chess is always seen from the same side. */
   readonly flipped: boolean;
+  /** Colour played by the bottom seat in dark chess, or null before the first flip. */
+  readonly bottomColor?: Side | null;
   readonly controls: readonly Side[];
   readonly announcement: string | null;
   readonly isOver: boolean;
@@ -16,9 +18,16 @@ interface PlayedBoardProps {
 }
 
 /** The board that belongs to the kind of game being played. */
-export function PlayedBoard({ played, flipped, onPlay, isOver, ...common }: PlayedBoardProps) {
+export function PlayedBoard({ played, flipped, bottomColor, onPlay, isOver, ...common }: PlayedBoardProps) {
   if (played.variant === 'dark') {
-    return <DarkBoard {...common} game={played.game} onRequest={(request) => onPlay?.(formatDarkRequest(request))} />;
+    return (
+      <DarkBoard
+        {...common}
+        game={played.game}
+        bottomColor={bottomColor ?? null}
+        onRequest={(request) => onPlay?.(formatDarkRequest(request))}
+      />
+    );
   }
   return (
     <Board {...common} game={played.game} flipped={flipped} isOver={isOver} onMove={(move) => onPlay?.(formatMove(move))} />

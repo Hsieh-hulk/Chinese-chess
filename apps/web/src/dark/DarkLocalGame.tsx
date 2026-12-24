@@ -82,6 +82,7 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
       <DarkBoard
         game={game}
         controls={human === undefined ? BOTH_SEATS : [human]}
+        bottomColor={colorIn(played, bottomSeat)}
         announcement={game.result && headlineOf(played, game.result)}
         confirmMoves={settings.confirmMoves}
         onRequest={(request) => {

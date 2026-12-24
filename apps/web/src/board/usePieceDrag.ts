@@ -1,18 +1,30 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { pointToSquare, VIEW_HEIGHT, VIEW_WIDTH, type Point } from './geometry.ts';
+import type { Point } from './geometry.ts';
 
 /** Pointer travel, in board units, before a press becomes a drag. */
-const DRAG_THRESHOLD = 10;
+const DRAG_THRESHOLD_MOUSE = 10;
+/** Touch presses jitter slightly on phones; a larger threshold keeps taps from turning into cancelled drags. */
+const DRAG_THRESHOLD_TOUCH = 16;
 
 interface Press {
   readonly pointerId: number;
   readonly from: number;
   readonly start: Point;
+  readonly threshold: number;
+}
+
+export interface DragState {
+  readonly from: number;
+  readonly point: Point;
+  readonly target: number | null;
 }
 
 interface PieceDragOptions {
   readonly svgRef: RefObject<SVGSVGElement | null>;
-  readonly flipped: boolean;
+  readonly viewWidth: number;
+  readonly viewHeight: number;
+  readonly pointToSquare: (point: Point) => number | null;
+  readonly resolveDrop?: (from: number, point: Point, exactSquare: number | null) => number | null;
   readonly canDrag: (square: number) => boolean;
   readonly onDragStart: (from: number) => void;
   readonly onDrop: (from: number, to: number | null) => void;
@@ -24,19 +36,34 @@ const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y
  * Drags pieces with mouse, pen or touch. The press lives in a ref and is read together with the
  * live event, because several pointer events can arrive before React renders again.
  */
-export function usePieceDrag({ svgRef, flipped, canDrag, onDragStart, onDrop }: PieceDragOptions) {
+export function usePieceDrag({
+  svgRef,
+  viewWidth,
+  viewHeight,
+  pointToSquare,
+  resolveDrop,
+  canDrag,
+  onDragStart,
+  onDrop,
+}: PieceDragOptions) {
   const press = useRef<Press | null>(null);
   const isDragging = useRef(false);
   const suppressClick = useRef(false);
-  const [dragged, setDragged] = useState<{ from: number; point: Point } | null>(null);
+  const [dragged, setDragged] = useState<DragState | null>(null);
 
   const toBoardPoint = (event: { clientX: number; clientY: number }): Point => {
     const bounds = svgRef.current?.getBoundingClientRect();
-    if (!bounds) return { x: 0, y: 0 };
+    if (!bounds || bounds.width === 0 || bounds.height === 0) return { x: 0, y: 0 };
     return {
-      x: ((event.clientX - bounds.left) / bounds.width) * VIEW_WIDTH,
-      y: ((event.clientY - bounds.top) / bounds.height) * VIEW_HEIGHT,
+      x: ((event.clientX - bounds.left) / bounds.width) * viewWidth,
+      y: ((event.clientY - bounds.top) / bounds.height) * viewHeight,
     };
+  };
+
+  const resolveTarget = (from: number, point: Point): number | null => {
+    const exactSquare = pointToSquare(point);
+    if (exactSquare === null) return null;
+    return resolveDrop ? resolveDrop(from, point, exactSquare) : exactSquare;
   };
 
   const reset = () => {
@@ -51,24 +78,24 @@ export function usePieceDrag({ svgRef, flipped, canDrag, onDragStart, onDrop }: 
     if (event.buttons === 0) return reset();
     const point = toBoardPoint(event);
     if (!isDragging.current) {
-      if (distance(point, active.start) <= DRAG_THRESHOLD) return;
+      if (distance(point, active.start) <= active.threshold) return;
       isDragging.current = true;
       onDragStart(active.from);
     }
-    setDragged({ from: active.from, point });
+    setDragged({ from: active.from, point, target: resolveTarget(active.from, point) });
   });
 
   const handleUp = useEffectEvent((event: PointerEvent) => {
     const active = press.current;
     if (!active || event.pointerId !== active.pointerId) return;
     const point = toBoardPoint(event);
-    const wasDrag = isDragging.current || distance(point, active.start) > DRAG_THRESHOLD;
+    const wasDrag = isDragging.current || distance(point, active.start) > active.threshold;
     reset();
     if (!wasDrag) return;
     // The browser may send a click straight after the release; it is part of the drag.
     suppressClick.current = true;
     setTimeout(() => (suppressClick.current = false));
-    if (canDrag(active.from)) onDrop(active.from, pointToSquare(point, flipped));
+    if (canDrag(active.from)) onDrop(active.from, resolveTarget(active.from, point));
   });
 
   const handleCancel = useEffectEvent((event: PointerEvent) => {
@@ -103,7 +130,10 @@ export function usePieceDrag({ svgRef, flipped, canDrag, onDragStart, onDrop }: 
   const startPress = (event: ReactPointerEvent, square: number) => {
     if (!event.isPrimary || event.button !== 0) return;
     reset();
-    if (canDrag(square)) press.current = { pointerId: event.pointerId, from: square, start: toBoardPoint(event) };
+    if (canDrag(square)) {
+      const threshold = event.pointerType === 'touch' ? DRAG_THRESHOLD_TOUCH : DRAG_THRESHOLD_MOUSE;
+      press.current = { pointerId: event.pointerId, from: square, start: toBoardPoint(event), threshold };
+    }
   };
 
   return { dragged, startPress, isClickSuppressed: () => suppressClick.current };

@@ -53,12 +53,16 @@ test('a whole game on one device, starting from the lobby', async ({ page }) => 
   await page.goto('/');
   await page.getByRole('link', { name: '同一台裝置玩暗棋' }).click();
   await expect(facedown(page)).toHaveCount(32);
+  await expect(page.locator('.square-names')).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: '紅方吃子' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: '黑方吃子' })).toBeVisible();
   await square(page, '蓋住的棋子 d1').click();
   await expect(record(page)).toContainText('d1 翻出');
   await expect(status(page)).toContainText('還有 31 枚沒翻開');
   const again = square(page, '再來一局');
   while (!(await again.isVisible())) await playTurn(page);
   await expect(status(page)).toContainText(/獲勝|和棋/);
+  expect(await page.locator('.captured-token').count()).toBeGreaterThan(0);
   await again.click();
   await expect(facedown(page)).toHaveCount(32);
 });

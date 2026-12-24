@@ -67,6 +67,29 @@ describe('LocalGame', () => {
     expect(screen.getByRole('status').textContent).toContain('將軍');
   });
 
+  test('shows captured pieces in the side tray and clears them on undo', () => {
+    render(<LocalGame />);
+    move('紅方炮 h2', '走到 e2');
+    move('黑方馬 h9', '走到 g7');
+    move('紅方炮 e2', '走到 e6，吃卒');
+    expect(within(screen.getByRole('complementary', { name: '紅方吃子' })).getByText('卒')).toBeTruthy();
+    fireEvent.click(button('悔棋'));
+    expect(within(screen.getByRole('complementary', { name: '紅方吃子' })).queryByText('卒')).toBeNull();
+  });
+
+  test('snaps a near-edge tap on an empty intersection to the legal target without stealing own pieces', () => {
+    const { container } = render(<LocalGame />);
+    const svg = screen.getByRole('group', { name: '棋盤' });
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 624, height: 690, right: 624, bottom: 690, x: 0, y: 0, toJSON: () => {},
+    });
+    fireEvent.click(button('紅方炮 h2'));
+    // e1 (index 13) is empty; its top edge y=544 is 34 units from e2 (y=510), within 0.62 * 66 = 40.92.
+    const hits = container.querySelectorAll('.hit');
+    fireEvent.click(hits[13]!, { clientX: 312, clientY: 544 });
+    expect(moves().getByText('炮二平五')).toBeTruthy();
+  });
+
   test('announces the winner, stops play and offers another game at once', () => {
     render(<LocalGame initialFen="3k5/R8/9/9/9/9/9/9/9/1R2K4 w - - 0 1" />);
     move('紅方俥 b0', '走到 b9');

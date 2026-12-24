@@ -138,6 +138,7 @@ export function Watch({ connection, code, playCue }: WatchProps) {
         <PlayedBoard
           played={played}
           flipped={settings.turned}
+          bottomColor={colorIn(played, bottomSide)}
           controls={[]}
           announcement={room.result ? headlineOf(played, room.result) : inCheck ? '將軍' : null}
           isOver={isOver}

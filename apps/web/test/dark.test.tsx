@@ -83,9 +83,59 @@ describe('on one device', () => {
     fireEvent.click(button('紅方仕 b0'));
     flip('a1');
     fireEvent.click(button('黑方將 a2'));
+    expect(document.querySelectorAll('.hint-zone, .hint-capture-zone').length).toBeGreaterThan(0);
     fireEvent.click(button('走到 a1，吃傌'));
     expect(record().getByText('將 a2 吃傌 a1')).toBeTruthy();
+    expect(within(screen.getByRole('complementary', { name: '黑方吃子' })).getByText('傌')).toBeTruthy();
+    expect(within(screen.getByRole('complementary', { name: '紅方吃子' })).queryByText('傌')).toBeNull();
     expect(playCue).toHaveBeenLastCalledWith('capture');
+  });
+
+  test('hides coordinate labels and renders both captured trays', () => {
+    const { container } = render(<DarkLocalGame createDeal={() => DEAL} />);
+    expect(container.querySelector('.square-names')).toBeNull();
+    expect(screen.getByRole('complementary', { name: '紅方吃子' })).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: '黑方吃子' })).toBeTruthy();
+  });
+
+  test('supports dragging a face-up piece and cancels drops outside the board', () => {
+    start();
+    for (const square of ['b0', 'a3', 'b1', 'a2', 'a1']) flip(square);
+    const svg = screen.getByRole('group', { name: '棋盤' });
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 552, height: 288, right: 552, bottom: 288, x: 0, y: 0, toJSON: () => {},
+    });
+    const kingHit = button('黑方將 a2');
+    const center = (file: number, rank: number) => ({
+      clientX: 12 + (file + 0.5) * 66,
+      clientY: 12 + (3 - rank + 0.5) * 66,
+    });
+    const a2 = center(0, 2);
+    const a1 = center(0, 1);
+
+    fireEvent.pointerDown(kingHit, { pointerId: 1, button: 0, isPrimary: true, ...a2 });
+    fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: -10, clientY: a2.clientY });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: -10, clientY: a2.clientY });
+    expect(record().queryByText('將 a2 吃傌 a1')).toBeNull();
+
+    fireEvent.pointerDown(kingHit, { pointerId: 2, button: 0, isPrimary: true, ...a2 });
+    fireEvent.pointerMove(window, { pointerId: 2, buttons: 1, ...a1 });
+    fireEvent.pointerUp(window, { pointerId: 2, ...a1 });
+    expect(record().getByText('將 a2 吃傌 a1')).toBeTruthy();
+  });
+
+  test('protects adjacent face-down pieces from magnetic snapping', () => {
+    start();
+    for (const square of ['a0', 'a2', 'a1', 'b2', 'c0']) flip(square);
+    const svg = screen.getByRole('group', { name: '棋盤' });
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 552, height: 288, right: 552, bottom: 288, x: 0, y: 0, toJSON: () => {},
+    });
+    fireEvent.click(button('黑方將 a2'));
+    const b1 = button('蓋住的棋子 b1');
+    fireEvent.click(b1, { clientX: 12 + 66 + 4, clientY: 12 + 2.5 * 66 });
+    expect(record().getByText(/b1 翻出/)).toBeTruthy();
+    expect(record().queryByText('將 a2 吃傌 a1')).toBeNull();
   });
 
   test('with confirmation on, a flip takes a second tap', () => {

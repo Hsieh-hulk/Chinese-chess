@@ -93,6 +93,7 @@ export function OnlineMatch({ connection, client, state, room, playCue }: Online
       <PlayedBoard
         played={played}
         flipped={flipped}
+        bottomColor={colorIn(played, bottomSide)}
         controls={canMove ? [you] : []}
         announcement={result ? headlineOf(played, result) : inCheck ? '將軍' : null}
         isOver={isOver}

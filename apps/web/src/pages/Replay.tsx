@@ -126,6 +126,7 @@ function ReplayBoard({ match, playCue }: { match: MatchDetail; playCue: PlayCue 
       <PlayedBoard
         played={played}
         flipped={bottomSide === 'black'}
+        bottomColor={colorIn(full, bottomSide)}
         controls={[]}
         announcement={isAtEnd ? headline : null}
         isOver={isAtEnd}

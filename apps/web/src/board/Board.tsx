@@ -1,17 +1,22 @@
 import {
   formatSquare, isPlayable, legalMoves, pieceName, type Game, type Move, type Side,
 } from '@xiangqi/rules';
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { SIDE_NAMES } from '../labels.ts';
-import { BoardSurface } from './BoardSurface.tsx';
+import { BoardSurface, PieceDefs, WoodPiece } from './BoardSurface.tsx';
+import { capturedPieces } from './captured.ts';
+import { CapturedTray } from './CapturedTray.tsx';
 import {
-  CELL, columnX, rowY, squareToPoint, VIEW_HEIGHT, VIEW_WIDTH,
+  CELL, columnX, pointToSquare, rowY, squareToPoint, VIEW_HEIGHT, VIEW_WIDTH,
 } from './geometry.ts';
+import { clientToSvgPoint, resolveTargetSquare } from './touchTarget.ts';
 import { trackPieces } from './trackPieces.ts';
 import { usePieceDrag } from './usePieceDrag.ts';
 
 const PIECE_RADIUS = CELL * 0.44;
-const RING_RADIUS = CELL * 0.345;
+const HINT_ZONE_RADIUS = CELL * 0.36;
+const SNAP_FACTOR = 0.62;
+
 export interface BoardProps {
   readonly game: Game;
   readonly flipped: boolean;
@@ -39,14 +44,21 @@ export function Board({
   const selected = selection?.position === position ? selection.square : null;
   const [proposal, setProposal] = useState<{ move: Move; position: Game['position'] } | null>(null);
   const proposed = proposal?.position === position && proposal.move.from === selected ? proposal.move.to : null;
+  const targetsFor = (from: number | null) =>
+    new Set(from === null ? [] : legalMoves(position, from).map((move) => move.to));
   const targets = useMemo(
     () => new Set(selected === null ? [] : legalMoves(position, selected).map((move) => move.to)),
     [position, selected],
   );
   const pieces = useMemo(() => trackPieces(game), [game]);
+  const captured = useMemo(() => capturedPieces(game.history), [game.history]);
   const lastMove = game.history.at(-1)?.move;
 
   const canSelect = (square: number) => controls.includes(position.turn) && isPlayable(game, square);
+  const selectableSquares = new Set(
+    position.board.flatMap((_, square) => (canSelect(square) ? [square] : [])),
+  );
+  const centerOf = (square: number) => squareToPoint(square, flipped);
   const select = (square: number | null) => {
     setProposal(null);
     setSelection(square === null ? null : { square, position });
@@ -59,7 +71,19 @@ export function Board({
 
   const { dragged, startPress, isClickSuppressed } = usePieceDrag({
     svgRef,
-    flipped,
+    viewWidth: VIEW_WIDTH,
+    viewHeight: VIEW_HEIGHT,
+    pointToSquare: (point) => pointToSquare(point, flipped),
+    resolveDrop: (from, point, exactSquare) =>
+      resolveTargetSquare({
+        point,
+        exactSquare,
+        targets: targetsFor(from),
+        blockedSquares: selectableSquares,
+        centerOf,
+        cellSize: CELL,
+        snapFactor: SNAP_FACTOR,
+      }),
     canDrag: canSelect,
     // Picking the same piece up again may be the confirmation.
     onDragStart: (square) => {
@@ -79,8 +103,25 @@ export function Board({
     else select(canSelect(square) && square !== selected ? square : null);
   };
 
-  const handleClick = (square: number) => {
-    if (!isClickSuppressed()) choose(square);
+  const handleClick = (event: MouseEvent, square: number) => {
+    if (isClickSuppressed()) return;
+    if (selected !== null) {
+      const point = clientToSvgPoint(svgRef.current, event.clientX, event.clientY, VIEW_WIDTH, VIEW_HEIGHT);
+      const resolved = resolveTargetSquare({
+        point,
+        exactSquare: square,
+        targets,
+        blockedSquares: selectableSquares,
+        centerOf,
+        cellSize: CELL,
+        snapFactor: SNAP_FACTOR,
+      });
+      if (resolved !== null) {
+        submit({ from: selected, to: resolved });
+        return;
+      }
+    }
+    choose(square);
   };
 
   const handleKeyDown = (event: KeyboardEvent, square: number) => {
@@ -98,104 +139,131 @@ export function Board({
     return piece ? `${SIDE_NAMES[piece.side]}${pieceName(piece)} ${formatSquare(square)}` : undefined;
   };
 
-  return (
-    <svg
-      ref={svgRef}
-      className="board"
-      viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-      role="group"
-      aria-label="棋盤"
-    >
-      <BoardSurface />
-      {!isOver && (
-        <g className="river" aria-hidden="true">
-          <text x={columnX(2)} y={RIVER_Y}>楚河</text>
-          <text x={columnX(6)} y={RIVER_Y}>漢界</text>
-        </g>
-      )}
+  const topCaptor: Side = flipped ? 'red' : 'black';
+  const bottomCaptor: Side = flipped ? 'black' : 'red';
 
-      {lastMove &&
-        [lastMove.from, lastMove.to].map((square) => {
+  return (
+    <div className="board-arena board-arena-xiangqi">
+      <CapturedTray captor={topCaptor} pieces={captured[topCaptor]} slot="top" />
+      <svg
+        ref={svgRef}
+        className="board"
+        viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
+        role="group"
+        aria-label="棋盤"
+      >
+        <PieceDefs />
+        <BoardSurface />
+        {!isOver && (
+          <g className="river" aria-hidden="true">
+            <text x={columnX(2)} y={RIVER_Y}>楚河</text>
+            <text x={columnX(6)} y={RIVER_Y}>漢界</text>
+          </g>
+        )}
+
+        {lastMove &&
+          [lastMove.from, lastMove.to].map((square) => {
+            const { x, y } = squareToPoint(square, flipped);
+            const size = CELL * 0.94;
+            return (
+              <rect
+                key={square}
+                className="last-move"
+                x={x - size / 2}
+                y={y - size / 2}
+                width={size}
+                height={size}
+                rx={6}
+              />
+            );
+          })}
+
+        {[...targets].filter((square) => square !== proposed).map((square) => {
           const { x, y } = squareToPoint(square, flipped);
-          const size = CELL * 0.94;
-          return (
-            <rect
-              key={square}
-              className="last-move"
-              x={x - size / 2}
-              y={y - size / 2}
-              width={size}
-              height={size}
-              rx={6}
+          const isDropTarget = dragged?.target === square;
+          return position.board[square] ? (
+            <circle
+              key={`zone-${square}`}
+              className={isDropTarget ? 'hint-capture-zone is-drop-target' : 'hint-capture-zone'}
+              cx={x}
+              cy={y}
+              r={PIECE_RADIUS + 4}
+            />
+          ) : (
+            <circle
+              key={`zone-${square}`}
+              className={isDropTarget ? 'hint-zone is-drop-target' : 'hint-zone'}
+              cx={x}
+              cy={y}
+              r={HINT_ZONE_RADIUS}
             />
           );
         })}
 
-      {drawOrder.map(({ id, piece, square }) => {
-        const isDragged = dragged?.from === square;
-        const isProposed = square === selected && proposed !== null;
-        const { x, y } = isDragged ? dragged.point : squareToPoint(isProposed ? proposed : square, flipped);
-        const state = isDragged ? ' is-dragged' : isProposed ? ' is-proposed' : square === selected ? ' is-selected' : '';
-        return (
-          <g
-            key={id}
-            className={`piece piece-${piece.side}${state}`}
-            style={{ transform: `translate(${x}px, ${y}px)` }}
+        {drawOrder.map(({ id, piece, square }) => {
+          const isDragged = dragged?.from === square;
+          const isProposed = square === selected && proposed !== null;
+          const { x, y } = isDragged ? dragged.point : squareToPoint(isProposed ? proposed : square, flipped);
+          const state = isDragged ? ' is-dragged' : isProposed ? ' is-proposed' : square === selected ? ' is-selected' : '';
+          return (
+            <g
+              key={id}
+              className={`piece piece-${piece.side}${state}`}
+              style={{ transform: `translate(${x}px, ${y}px)` }}
+              aria-hidden="true"
+            >
+              <WoodPiece radius={PIECE_RADIUS} glyph={pieceName(piece)} />
+            </g>
+          );
+        })}
+
+        {[...targets].filter((square) => square !== proposed).map((square) => {
+          const { x, y } = squareToPoint(square, flipped);
+          return position.board[square] ? (
+            <circle key={square} className="hint-capture" cx={x} cy={y} r={PIECE_RADIUS + 3} />
+          ) : (
+            <circle key={square} className="hint" cx={x} cy={y} r={CELL * 0.14} />
+          );
+        })}
+
+        {announcement && (
+          <text
+            key={game.history.length}
+            className={isOver ? 'river announcement' : 'river announcement is-brief'}
+            x={VIEW_WIDTH / 2}
+            y={RIVER_Y}
             aria-hidden="true"
           >
-            <circle className="piece-shadow" r={PIECE_RADIUS} cy={3.5} />
-            <circle className="piece-body" r={PIECE_RADIUS} />
-            <circle className="piece-ring" r={RING_RADIUS} />
-            <text className="piece-glyph">{pieceName(piece)}</text>
-          </g>
-        );
-      })}
+            {announcement}
+          </text>
+        )}
 
-      {[...targets].filter((square) => square !== proposed).map((square) => {
-        const { x, y } = squareToPoint(square, flipped);
-        return position.board[square] ? (
-          <circle key={square} className="hint-capture" cx={x} cy={y} r={PIECE_RADIUS + 3} />
-        ) : (
-          <circle key={square} className="hint" cx={x} cy={y} r={CELL * 0.13} />
-        );
-      })}
-
-      {announcement && (
-        <text
-          key={game.history.length}
-          className={isOver ? 'river announcement' : 'river announcement is-brief'}
-          x={VIEW_WIDTH / 2}
-          y={RIVER_Y}
-          aria-hidden="true"
-        >
-          {announcement}
-        </text>
-      )}
-
-      {position.board.map((_, square) => {
-        const { x, y } = squareToPoint(square, flipped);
-        const label = describe(square);
-        const isActionable = targets.has(square) || canSelect(square);
-        return (
-          <rect
-            key={square}
-            className={isActionable ? 'hit is-actionable' : 'hit'}
-            x={x - CELL / 2}
-            y={y - CELL / 2}
-            width={CELL}
-            height={CELL}
-            rx={6}
-            role={isActionable ? 'button' : label && 'img'}
-            aria-label={label}
-            aria-pressed={canSelect(square) ? square === selected : undefined}
-            // Every square stays focusable, so focus survives the move that was just played.
-            tabIndex={isActionable ? 0 : -1}
-            onClick={() => handleClick(square)}
-            onPointerDown={(event) => startPress(event, square)}
-            onKeyDown={(event) => handleKeyDown(event, square)}
-          />
-        );
-      })}
-    </svg>
+        {position.board.map((_, square) => {
+          const { x, y } = squareToPoint(square, flipped);
+          const label = describe(square);
+          const isActionable = targets.has(square) || canSelect(square);
+          return (
+            <rect
+              key={square}
+              className={isActionable ? 'hit is-actionable' : 'hit'}
+              x={x - CELL / 2}
+              y={y - CELL / 2}
+              width={CELL}
+              height={CELL}
+              rx={6}
+              role={isActionable ? 'button' : label && 'img'}
+              aria-label={label}
+              aria-pressed={canSelect(square) ? square === selected : undefined}
+              // Every square stays focusable, so focus survives the move that was just played.
+              tabIndex={isActionable ? 0 : -1}
+              onClick={(event) => handleClick(event, square)}
+              onPointerDown={(event) => startPress(event, square)}
+              onKeyDown={(event) => handleKeyDown(event, square)}
+            />
+          );
+        })}
+      </svg>
+      <CapturedTray captor={bottomCaptor} pieces={captured[bottomCaptor]} slot="bottom" />
+    </div>
   );
 }
