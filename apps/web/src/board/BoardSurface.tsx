@@ -108,14 +108,6 @@ export const PieceDefs = memo(function PieceDefs() {
         <stop offset="76%" stopColor="#edd29e" />
         <stop offset="100%" stopColor="#e4c488" />
       </linearGradient>
-      <filter id="board-wood-grain" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-        <feTurbulence type="fractalNoise" baseFrequency="0.16 0.009" numOctaves="4" seed="19" result="noise" />
-        <feColorMatrix
-          in="noise"
-          type="matrix"
-          values="0 0 0 0 0.42  0 0 0 0 0.25  0 0 0 0 0.08  0 0 0 0.46 -0.10"
-        />
-      </filter>
       <pattern id="wood-grain-pattern" width="44" height="120" patternUnits="userSpaceOnUse">
         <path d="M7 0 C4 32, 11 78, 7 120" fill="none" stroke="#855825" strokeWidth="0.9" strokeOpacity="0.11" />
         <path d="M18 0 C22 40, 14 82, 18 120" fill="none" stroke="#855825" strokeWidth="1.1" strokeOpacity="0.09" />
@@ -152,7 +144,7 @@ interface WoodPieceProps {
 }
 
 /** Turned 3D wooden piece with tangible rim thickness, carved groove, and grounded contact shadow. */
-export function WoodPiece({ radius, glyph }: WoodPieceProps) {
+export const WoodPiece = memo(function WoodPiece({ radius, glyph }: WoodPieceProps) {
   const star = radius * 0.34;
   const square = star * 0.72;
   return (
@@ -160,7 +152,6 @@ export function WoodPiece({ radius, glyph }: WoodPieceProps) {
       <circle className="piece-shadow" r={radius} cx={1.6} cy={4.6} />
       <circle className="piece-rim" r={radius} cy={2.6} />
       <circle className="piece-body" r={radius} />
-      <circle className="piece-grain" r={radius - 1} />
       <circle className="piece-bevel" r={radius - 1.8} />
       <circle className="piece-groove" r={radius * 0.83} />
       <circle className="piece-groove-highlight" r={radius * 0.79} />
@@ -182,7 +173,7 @@ export function WoodPiece({ radius, glyph }: WoodPieceProps) {
       )}
     </g>
   );
-}
+});
 
 interface WoodSurfaceProps {
   readonly width: number;
@@ -198,7 +189,6 @@ export const WoodSurface = memo(function WoodSurface({ width, height, grid, fram
   return (
     <g aria-hidden="true">
       <rect className="board-wood" width={width} height={height} rx={SLAB_RADIUS} />
-      <rect className="board-wood-filter" width={width} height={height} rx={SLAB_RADIUS} filter="url(#board-wood-grain)" />
       <rect className="board-wood-grain-overlay" width={width} height={height} rx={SLAB_RADIUS} fill="url(#wood-grain-pattern)" />
       {grain.map((line, i) => (
         <path

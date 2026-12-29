@@ -1,10 +1,10 @@
-import { MIN_RATED_PLIES, phraseText, type OfferKind, type RoomSnapshot } from '@xiangqi/protocol';
+import { MIN_RATED_PLIES, phraseText, readClock, type OfferKind, type RoomSnapshot } from '@xiangqi/protocol';
 import { opponentOf, type Side } from '@xiangqi/rules';
 import { useEffect } from 'react';
 import { PlayedBoard } from '../board/PlayedBoard.tsx';
 import { SettingsButtons, useBoardSettings } from '../boardSettings.tsx';
 import { resultReason, signed } from '../labels.ts';
-import { DARK_HINT, MoveList } from '../MoveList.tsx';
+import { MoveList } from '../MoveList.tsx';
 import { anticipate, colorIn, darkNote, GAME_NAMES, headlineOf, isInCheck, latestMove, type Played } from '../played.ts';
 import { Link } from '../router.tsx';
 import { errorMessage } from './errors.ts';
@@ -19,6 +19,7 @@ import { usePhrases } from './usePhrases.ts';
 import { useNow } from './useNow.ts';
 
 const PHRASE_MS = 5_000;
+const MEDALLION_URGENT_SECONDS = 10;
 
 const INCOMING: Readonly<Record<OfferKind, string>> = {
   draw: '對方求和', undo: '對方想悔棋', rematch: '對方想再來一局',
@@ -76,20 +77,82 @@ export function OnlineMatch({ connection, client, state, room, playCue }: Online
     if (heardAloud) speak(phraseText(heardAloud.phrase));
   }, [heardAloud]);
 
-  const flipped = (you === 'black') !== (settings.turned && room.variant !== 'dark');
+  const isDark = room.variant === 'dark';
+  const flipped = (you === 'black') !== (settings.turned && !isDark);
   const bottomSide: Side = flipped ? 'black' : 'red';
+  const topSide = opponentOf(bottomSide);
   const canMove = room.status === 'playing' && state.online && !state.pending;
   const inCheck = !isOver && isInCheck(played);
-  const isDark = room.variant === 'dark';
   const title = GAME_NAMES[room.variant];
   const note = darkNote(played);
   const isAsked = room.offer !== null && room.offer.from !== you;
   const isUrgent = !state.online || inCheck || isAsked || result !== null;
 
+  if (isDark) {
+    const activeSeat: Side = room.moves.length % 2 === 0 ? 'red' : 'black';
+    const reading = readClock(
+      room.clocks[activeSeat],
+      room.control,
+      room.status === 'playing' ? serverNow - room.turnStartedAt : 0,
+    );
+    const activeSeconds = Math.max(0, Math.ceil(reading.remainingMs / 1000));
+    const isMedallionUrgent = !isOver && activeSeconds <= MEDALLION_URGENT_SECONDS;
+    const isLeftTurn = !isOver && activeSeat === bottomSide;
+    const isRightTurn = !isOver && activeSeat === topSide;
+    const statusLine = statusText(room, played, state.online);
+    const visibleStatus = [!isOver && note ? `${statusLine} · ${note}` : statusLine].join('');
+
+    return (
+      <main className="match match-dark match-dark-play">
+        <h1 className="visually-hidden">{title}</h1>
+        <header className="dark-hud">
+          <OnlinePlayer room={room} you={you} side={bottomSide} color={colorIn(played, bottomSide)} serverNow={serverNow} align="left" />
+          <div className={isMedallionUrgent ? 'turn-medallion is-urgent' : 'turn-medallion'}>
+            <span className={isLeftTurn ? 'turn-arrow is-active' : 'turn-arrow'} aria-hidden="true">◀</span>
+            <div className="turn-shield">
+              <span className="turn-label">{isOver ? '終局' : reading.phase === 'byoyomi' ? '讀秒' : '倒數'}</span>
+              <span className="turn-seconds" role="timer" aria-label="剩餘秒數">{isOver ? '0' : activeSeconds}</span>
+            </div>
+            <span className={isRightTurn ? 'turn-arrow is-active' : 'turn-arrow'} aria-hidden="true">▶</span>
+          </div>
+          <OnlinePlayer room={room} you={you} side={topSide} color={colorIn(played, topSide)} serverNow={serverNow} align="right" />
+        </header>
+        <PlayedBoard
+          played={played}
+          flipped={flipped}
+          bottomColor={colorIn(played, bottomSide)}
+          controls={canMove ? [you] : []}
+          announcement={result ? headlineOf(played, result) : null}
+          isOver={isOver}
+          confirmMoves={settings.confirmMoves}
+          onPlay={(move) => client.playMove(move)}
+        />
+        <footer className="dark-footer">
+          <div className="dark-status-group">
+            <p role="status" className={isUrgent ? 'dark-status is-urgent' : 'dark-status'}>
+              <span className="visually-hidden">{latestMove(played)}</span>
+              {visibleStatus}
+            </p>
+            {spoken && <p className="spoken">{spoken.from === you ? '你' : '對方'}：{phraseText(spoken.phrase)}</p>}
+            {room.watchers > 0 && <span className="player-note">{room.watchers} 人觀戰</span>}
+            {phraseError && <p role="alert" className="notice">{errorMessage(phraseError)}</p>}
+            {state.error && <p role="alert" className="notice">{errorMessage(state.error)}</p>}
+          </div>
+          <div className="actions">
+            <MatchActions client={client} room={room} />
+            <PhraseMenu onSay={(phrase) => void say(phrase)} />
+            <SettingsButtons settings={settings} canMove={room.status === 'playing'} canTurn={false} />
+            {room.status !== 'playing' && <Link to="/" className="button">回大廳</Link>}
+          </div>
+        </footer>
+      </main>
+    );
+  }
+
   return (
-    <main className={isDark ? 'match match-dark' : 'match'}>
+    <main className="match">
       <h1>{room.status === 'playing' ? title : <Link to="/">{title}</Link>}</h1>
-      <OnlinePlayer room={room} you={you} side={opponentOf(bottomSide)} color={colorIn(played, opponentOf(bottomSide))} serverNow={serverNow} />
+      <OnlinePlayer room={room} you={you} side={topSide} color={colorIn(played, topSide)} serverNow={serverNow} />
       <PlayedBoard
         played={played}
         flipped={flipped}
@@ -111,12 +174,12 @@ export function OnlineMatch({ connection, client, state, room, playCue }: Online
         {room.watchers > 0 && <p className="player-note">{room.watchers} 人觀戰</p>}
         {phraseError && <p role="alert" className="notice">{errorMessage(phraseError)}</p>}
         {state.error && <p role="alert" className="notice">{errorMessage(state.error)}</p>}
-        <MoveList history={game.history} {...(isDark && { hint: DARK_HINT })} />
+        <MoveList history={game.history} />
       </section>
       <div className="actions">
         <MatchActions client={client} room={room} />
         <PhraseMenu onSay={(phrase) => void say(phrase)} />
-        <SettingsButtons settings={settings} canMove={room.status === 'playing'} canTurn={!isDark} />
+        <SettingsButtons settings={settings} canMove={room.status === 'playing'} canTurn />
       </div>
     </main>
   );

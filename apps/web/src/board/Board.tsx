@@ -1,7 +1,7 @@
 import {
   formatSquare, isPlayable, legalMoves, pieceName, type Game, type Move, type Side,
 } from '@xiangqi/rules';
-import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { SIDE_NAMES } from '../labels.ts';
 import { BoardSurface, cornerBracketsPath, PieceDefs, WoodPiece } from './BoardSurface.tsx';
 import { capturedPieces } from './captured.ts';
@@ -9,14 +9,16 @@ import { CapturedTray } from './CapturedTray.tsx';
 import {
   CELL, columnX, pointToSquare, rowY, squareToPoint, VIEW_HEIGHT, VIEW_WIDTH,
 } from './geometry.ts';
-import { clientToSvgPoint, resolveTargetSquare } from './touchTarget.ts';
+import { clientToSvgPoint, resolveActionableSquare, resolveTargetSquare } from './touchTarget.ts';
 import { trackPieces } from './trackPieces.ts';
 import { usePieceDrag } from './usePieceDrag.ts';
 
 const PIECE_RADIUS = CELL * 0.44;
 const HINT_ZONE_RADIUS = CELL * 0.36;
-const SNAP_FACTOR = 0.62;
-const TOUCH_DRAG_LIFT = 26;
+const SNAP_FACTOR = 0.72;
+const ACTION_SNAP_FACTOR = 0.68;
+const TOUCH_DRAG_LIFT = 18;
+const DRAG_MIN_Y = rowY(0);
 
 export interface BoardProps {
   readonly game: Game;
@@ -40,6 +42,7 @@ export function Board({
 }: BoardProps) {
   const { position } = game;
   const svgRef = useRef<SVGSVGElement>(null);
+  const dragNodeRef = useRef<SVGGElement>(null);
   const [selection, setSelection] = useState<{ square: number; position: Game['position'] } | null>(null);
 
   // A selection belongs to the position it was made in.
@@ -55,10 +58,11 @@ export function Board({
   const pieces = useMemo(() => trackPieces(game), [game]);
   const captured = useMemo(() => capturedPieces(game.history), [game.history]);
   const lastMove = game.history.at(-1)?.move;
+  const isActive = !isOver && controls.includes(position.turn);
 
-  const canSelect = (square: number) => controls.includes(position.turn) && isPlayable(game, square);
+  const canSelect = (square: number) => isActive && isPlayable(game, square);
   const selectableSquares = new Set(
-    position.board.flatMap((_, square) => (canSelect(square) ? [square] : [])),
+    position.board.flatMap((_, square) => (isActive && isPlayable(game, square) ? [square] : [])),
   );
   const centerOf = (square: number) => squareToPoint(square, flipped);
   const select = (square: number | null) => {
@@ -72,7 +76,7 @@ export function Board({
     else onMove(move);
   };
 
-  const { dragged, startPress, isClickSuppressed } = usePieceDrag({
+  const { dragged, startPress, markPointerHandled, clearSuppressedClick, consumeSuppressedClick } = usePieceDrag({
     svgRef,
     viewWidth: VIEW_WIDTH,
     viewHeight: VIEW_HEIGHT,
@@ -88,12 +92,18 @@ export function Board({
         snapFactor: SNAP_FACTOR,
       }),
     canDrag: canSelect,
+    touchLift: TOUCH_DRAG_LIFT,
+    minY: DRAG_MIN_Y,
+    dragNodeRef,
     // Picking the same piece up again may be the confirmation.
     onDragStart: (square) => {
       if (square !== selected) select(square);
     },
     onDrop: (from, to) => {
       if (to !== null && legalMoves(position, from).some((move) => move.to === to)) submit({ from, to });
+    },
+    onTapRelease: (_, wasAlreadySelected) => {
+      if (wasAlreadySelected) select(null);
     },
   });
   // The held piece is drawn last, above the others.
@@ -106,10 +116,50 @@ export function Board({
     else select(canSelect(square) && square !== selected ? square : null);
   };
 
-  const handleClick = (event: MouseEvent, square: number) => {
-    if (isClickSuppressed()) return;
+  const handlePointerDown = (event: ReactPointerEvent, square: number) => {
+    if (!event.isPrimary || event.button !== 0 || !isActive) return;
+    clearSuppressedClick();
+    const point = clientToSvgPoint(svgRef.current, event.clientX, event.clientY, VIEW_WIDTH, VIEW_HEIGHT);
     if (selected !== null) {
-      const point = clientToSvgPoint(svgRef.current, event.clientX, event.clientY, VIEW_WIDTH, VIEW_HEIGHT);
+      const resolved = resolveTargetSquare({
+        point,
+        exactSquare: square,
+        targets,
+        blockedSquares: selectableSquares,
+        centerOf,
+        cellSize: CELL,
+        snapFactor: SNAP_FACTOR,
+      });
+      if (resolved !== null) {
+        markPointerHandled(event.pointerType);
+        submit({ from: selected, to: resolved });
+        return;
+      }
+    }
+    const actionSquare = resolveActionableSquare({
+      point,
+      exactSquare: square,
+      actionableSquares: selectableSquares,
+      centerOf,
+      cellSize: CELL,
+      snapFactor: ACTION_SNAP_FACTOR,
+    });
+    if (actionSquare === null) {
+      markPointerHandled(event.pointerType);
+      select(null);
+      return;
+    }
+    if (canSelect(actionSquare)) {
+      const wasAlreadySelected = actionSquare === selected;
+      if (!wasAlreadySelected) select(actionSquare);
+      startPress(event, actionSquare, wasAlreadySelected);
+    }
+  };
+
+  const handleClick = (event: MouseEvent, square: number) => {
+    if (consumeSuppressedClick()) return;
+    const point = clientToSvgPoint(svgRef.current, event.clientX, event.clientY, VIEW_WIDTH, VIEW_HEIGHT);
+    if (selected !== null) {
       const resolved = resolveTargetSquare({
         point,
         exactSquare: square,
@@ -124,7 +174,15 @@ export function Board({
         return;
       }
     }
-    choose(square);
+    const actionSquare = resolveActionableSquare({
+      point,
+      exactSquare: square,
+      actionableSquares: selectableSquares,
+      centerOf,
+      cellSize: CELL,
+      snapFactor: ACTION_SNAP_FACTOR,
+    });
+    choose(actionSquare ?? square);
   };
 
   const handleKeyDown = (event: KeyboardEvent, square: number) => {
@@ -206,15 +264,13 @@ export function Board({
           const isDragged = dragged?.from === square;
           const isProposed = square === selected && proposed !== null;
           const { x, y } = isDragged
-            ? {
-                x: dragged.point.x,
-                y: dragged.isTouch ? Math.max(PIECE_RADIUS, dragged.point.y - TOUCH_DRAG_LIFT) : dragged.point.y,
-              }
+            ? dragged.point
             : squareToPoint(isProposed ? proposed : square, flipped);
           const state = isDragged ? ' is-dragged' : isProposed ? ' is-proposed' : square === selected ? ' is-selected' : '';
           return (
             <g
               key={id}
+              ref={isDragged ? dragNodeRef : undefined}
               className={`piece piece-${piece.side}${state}`}
               style={{ transform: `translate(${x}px, ${y}px)` }}
               aria-hidden="true"
@@ -264,7 +320,7 @@ export function Board({
               // Every square stays focusable, so focus survives the move that was just played.
               tabIndex={isActionable ? 0 : -1}
               onClick={(event) => handleClick(event, square)}
-              onPointerDown={(event) => startPress(event, square)}
+              onPointerDown={(event) => handlePointerDown(event, square)}
               onKeyDown={(event) => handleKeyDown(event, square)}
             />
           );

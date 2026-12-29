@@ -99,7 +99,7 @@ function playTone(context: AudioContext, tone: Tone): void {
   oscillator.stop(start + tone.decay);
 }
 
-function playClick(context: AudioContext, click: ClickBurst): void {
+function playClick(context: AudioContext, click: ClickBurst, cache: Map<number, AudioBuffer>): void {
   if (
     typeof context.createBuffer !== 'function' ||
     typeof context.createBufferSource !== 'function' ||
@@ -107,13 +107,17 @@ function playClick(context: AudioContext, click: ClickBurst): void {
   ) {
     return;
   }
-  const sampleRate = context.sampleRate || 44100;
-  const length = Math.max(1, Math.floor(sampleRate * click.duration));
-  const buffer = context.createBuffer(1, length, sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < length; i++) {
-    const envelope = 1 - i / length;
-    data[i] = (Math.random() * 2 - 1) * envelope * envelope;
+  let buffer = cache.get(click.duration);
+  if (!buffer) {
+    const sampleRate = context.sampleRate || 44100;
+    const length = Math.max(1, Math.floor(sampleRate * click.duration));
+    buffer = context.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      const envelope = 1 - i / length;
+      data[i] = (Math.random() * 2 - 1) * envelope * envelope;
+    }
+    cache.set(click.duration, buffer);
   }
   const source = context.createBufferSource();
   source.buffer = buffer;
@@ -132,15 +136,20 @@ function playClick(context: AudioContext, click: ClickBurst): void {
 /** The audio context is created on first use, since browsers only allow it after a gesture. */
 export function createCuePlayer(createContext: () => AudioContext = () => new AudioContext()) {
   let context: AudioContext | null = null;
+  let noiseCache = new Map<number, AudioBuffer>();
   return (cue: Cue): void => {
-    context ??= createContext();
+    const nextContext = context ?? createContext();
+    if (nextContext !== context) {
+      context = nextContext;
+      noiseCache = new Map();
+    }
     if (context.state === 'suspended') {
       context.resume().catch((error: unknown) => console.warn('Sound is unavailable', error));
     }
     const recipe = CUES[cue];
     for (const tone of recipe.tones) playTone(context, tone);
     if (recipe.clicks) {
-      for (const click of recipe.clicks) playClick(context, click);
+      for (const click of recipe.clicks) playClick(context, click, noiseCache);
     }
   };
 }

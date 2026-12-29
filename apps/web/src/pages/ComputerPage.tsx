@@ -29,7 +29,7 @@ export function ComputerPage({ createComputer = createWorkerComputer, playCue }:
     return <LocalGame playCue={playCue} opponent={{ createComputer, level, levelName, human: side }} />;
   }
   return (
-    <main className="page">
+    <main className="page page-setup">
       <h1>和電腦下棋</h1>
       <Choice legend="難度" name="level" options={LEVELS} value={level} onChange={setLevel} />
       <Choice legend="我執" name="side" options={SIDES} value={side} onChange={setSide} />

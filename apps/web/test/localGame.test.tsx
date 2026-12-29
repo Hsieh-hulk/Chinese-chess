@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { LocalGame } from '../src/LocalGame.tsx';
 
@@ -172,5 +172,33 @@ describe('LocalGame', () => {
     expect(order()).toEqual(['black', 'red']);
     fireEvent.click(button('翻轉棋盤'));
     expect(order()).toEqual(['red', 'black']);
+  });
+
+  test('20s turn timer auto-moves, resets on undo, and forfeits after 3 consecutive timeouts', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      render(<LocalGame />);
+      expect(screen.getByRole('timer', { name: '剩餘秒數' }).textContent).toBe('20');
+      act(() => void vi.advanceTimersByTime(20_000));
+      expect(screen.getByRole('status').textContent).toContain('超時，系統代走（第 1/3 次）');
+      expect(screen.getByRole('status').textContent).toContain('輪到黑方');
+      // Undo clears timeout notice and resets timer.
+      fireEvent.click(button('悔棋'));
+      expect(screen.getByRole('status').textContent).toContain('輪到紅方');
+      expect(screen.getByRole('timer', { name: '剩餘秒數' }).textContent).toBe('20');
+
+      for (const expected of [1, 2]) {
+        act(() => void vi.advanceTimersByTime(20_000));
+        expect(screen.getByRole('status').textContent).toContain(`超時，系統代走（第 ${expected}/3 次）`);
+        const pawn = screen.getAllByRole('button', { name: /^黑方卒/ })[0]!;
+        fireEvent.click(pawn);
+        fireEvent.click(screen.getAllByRole('button', { name: /^走到/ })[0]!);
+      }
+      act(() => void vi.advanceTimersByTime(20_000));
+      expect(screen.getByRole('status').textContent).toContain('超時判負');
+      expect(screen.queryByRole('button', { name: /^(紅方|黑方)/ })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

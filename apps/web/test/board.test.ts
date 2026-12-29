@@ -2,7 +2,7 @@ import { createGame, parseSquare, replayGame, START_FEN, undoMoves, type Piece }
 import { describe, expect, test } from 'vitest';
 import { capturedPieces } from '../src/board/captured.ts';
 import { CELL, pointToSquare, squareToPoint, VIEW_HEIGHT, VIEW_WIDTH } from '../src/board/geometry.ts';
-import { clientToSvgPoint, resolveTargetSquare } from '../src/board/touchTarget.ts';
+import { clientToSvgPoint, resolveActionableSquare, resolveTargetSquare } from '../src/board/touchTarget.ts';
 import { trackPieces } from '../src/board/trackPieces.ts';
 import { cornerBracketsPath, verticalGrainPaths } from '../src/board/BoardSurface.tsx';
 import { cueFor } from '../src/sound/cues.ts';
@@ -129,6 +129,36 @@ describe('touch target resolution', () => {
     // Closer to square 1: distance to 1 is 0.35 * CELL, distance to 0 is 0.65 * CELL -> diff = 0.30 * CELL
     const decisive = { x: centerOf(1).x - CELL * 0.35, y: CELL / 2 };
     expect(resolveTargetSquare({ ...base, point: decisive, exactSquare: 2, targets })).toBe(1);
+  });
+});
+
+describe('resolveActionableSquare', () => {
+  const centerOf = (index: number) => ({ x: index * CELL + CELL / 2, y: CELL / 2 });
+  const base = { centerOf, cellSize: CELL };
+
+  test('returns exact square immediately when it is actionable', () => {
+    expect(resolveActionableSquare({ ...base, point: null, exactSquare: 2, actionableSquares: new Set([2, 3]) })).toBe(2);
+  });
+
+  test('returns null when point is null or there are no actionable squares', () => {
+    expect(resolveActionableSquare({ ...base, point: null, exactSquare: 5, actionableSquares: new Set([1]) })).toBeNull();
+    expect(resolveActionableSquare({ ...base, point: centerOf(1), exactSquare: 1, actionableSquares: new Set() })).toBeNull();
+  });
+
+  test('snaps a single nearby miss within snapFactor and rejects out-of-range taps', () => {
+    const inside = { x: centerOf(1).x + CELL * 0.65, y: centerOf(1).y };
+    const outside = { x: centerOf(1).x + CELL * 0.72, y: centerOf(1).y };
+    expect(resolveActionableSquare({ ...base, point: inside, exactSquare: 2, actionableSquares: new Set([1]) })).toBe(1);
+    expect(resolveActionableSquare({ ...base, point: outside, exactSquare: 2, actionableSquares: new Set([1]) })).toBeNull();
+  });
+
+  test('refuses ambiguous midpoints between two actionable squares and snaps decisive hits', () => {
+    const actionableSquares = new Set([0, 1]);
+    const midpoint = { x: (centerOf(0).x + centerOf(1).x) / 2, y: CELL / 2 };
+    expect(resolveActionableSquare({ ...base, point: midpoint, exactSquare: 2, actionableSquares })).toBeNull();
+
+    const decisive = { x: centerOf(1).x - CELL * 0.35, y: CELL / 2 };
+    expect(resolveActionableSquare({ ...base, point: decisive, exactSquare: 2, actionableSquares })).toBe(1);
   });
 });
 

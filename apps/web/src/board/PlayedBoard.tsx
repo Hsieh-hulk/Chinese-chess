@@ -25,6 +25,7 @@ export function PlayedBoard({ played, flipped, bottomColor, onPlay, isOver, ...c
         {...common}
         game={played.game}
         bottomColor={bottomColor ?? null}
+        isOver={isOver}
         onRequest={(request) => onPlay?.(formatDarkRequest(request))}
       />
     );

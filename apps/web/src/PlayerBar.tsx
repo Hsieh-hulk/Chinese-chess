@@ -9,14 +9,32 @@ interface PlayerBarProps {
   readonly note: string;
   readonly isActive: boolean;
   readonly isUrgent?: boolean;
+  readonly align?: 'left' | 'right';
   readonly children?: ReactNode;
 }
 
 const SEALS: Readonly<Record<Side, string>> = { red: '帥', black: '將' };
 
-export function PlayerBar({ side, color = side, name, note, isActive, isUrgent = false, children }: PlayerBarProps) {
+export function PlayerBar({
+  side,
+  color = side,
+  name,
+  note,
+  isActive,
+  isUrgent = false,
+  align = 'left',
+  children,
+}: PlayerBarProps) {
+  const classes = [
+    'player',
+    `player-${color ?? 'undecided'}`,
+    isActive ? 'is-active' : '',
+    align === 'right' ? 'player-right' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   return (
-    <div className={`player player-${color ?? 'undecided'}${isActive ? ' is-active' : ''}`} data-player={side}>
+    <div className={classes} data-player={side}>
       <span className="player-seal" aria-hidden="true">{color ? SEALS[color] : '？'}</span>
       <span className="player-name">{name}</span>
       <span className={isUrgent ? 'player-note is-urgent' : 'player-note'}>{note}</span>

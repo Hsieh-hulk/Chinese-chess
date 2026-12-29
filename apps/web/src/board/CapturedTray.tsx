@@ -1,20 +1,29 @@
 import { pieceName, type Piece, type Side } from '@xiangqi/rules';
+import { memo } from 'react';
 
 interface CapturedTrayProps {
   readonly captor: Side;
   readonly pieces: readonly Piece[];
-  readonly slot: 'top' | 'bottom';
+  readonly slot: 'top' | 'bottom' | 'left' | 'right';
+  readonly label?: string;
+  readonly ariaLabel?: string;
 }
 
 /** Shows the pieces one side has taken, replacing abstract board coordinates. */
-export function CapturedTray({ captor, pieces, slot }: CapturedTrayProps) {
+export const CapturedTray = memo(function CapturedTray({
+  captor,
+  pieces,
+  slot,
+  label = captor === 'red' ? '紅吃' : '黑吃',
+  ariaLabel = captor === 'red' ? '紅方吃子' : '黑方吃子',
+}: CapturedTrayProps) {
   return (
     <aside
       className={`captured-tray captured-${captor} captured-slot-${slot}`}
-      aria-label={captor === 'red' ? '紅方吃子' : '黑方吃子'}
+      aria-label={ariaLabel}
     >
       <div className="captured-header">
-        <span className="captured-label">{captor === 'red' ? '紅吃' : '黑吃'}</span>
+        <span className="captured-label">{label}</span>
         <span className="captured-count" aria-hidden="true">{pieces.length}</span>
       </div>
       <ul className="captured-pieces">
@@ -26,4 +35,4 @@ export function CapturedTray({ captor, pieces, slot }: CapturedTrayProps) {
       </ul>
     </aside>
   );
-}
+});

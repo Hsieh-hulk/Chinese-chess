@@ -29,7 +29,7 @@ export function DarkComputerPage({ createComputer = createDarkComputer, createDe
     return <DarkLocalGame playCue={playCue} createDeal={createDeal} opponent={{ createComputer, level, levelName, human: seat }} />;
   }
   return (
-    <main className="page">
+    <main className="page page-setup">
       <h1>和電腦玩暗棋</h1>
       <Choice legend="難度" name="level" options={LEVELS} value={level} onChange={setLevel} />
       <Choice legend="順序" name="seat" options={SEATS} value={seat} onChange={setSeat} />

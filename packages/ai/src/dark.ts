@@ -29,8 +29,8 @@ interface Strength {
 
 const STRENGTHS: Readonly<Record<Level, Strength>> = {
   easy: { depth: 1, timeMs: 200, margin: 20, seesExchanges: false },
-  medium: { depth: 2, timeMs: 500, margin: 6, seesExchanges: true },
-  hard: { depth: 12, timeMs: 1_500, margin: 0, seesExchanges: true },
+  medium: { depth: 2, timeMs: 350, margin: 6, seesExchanges: true },
+  hard: { depth: 12, timeMs: 750, margin: 0, seesExchanges: true },
 };
 
 const TAKES = TYPES.map((attacker) => TYPES.map((target) => attacker !== null && target !== null && outranks(attacker, target)));

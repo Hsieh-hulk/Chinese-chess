@@ -21,9 +21,10 @@ interface OnlinePlayerProps {
   /** Colour of the pieces; null while a first flip has yet to decide it. */
   readonly color: Side | null;
   readonly serverNow: number;
+  readonly align?: 'left' | 'right';
 }
 
-export function OnlinePlayer({ room, side, color, you, serverNow }: OnlinePlayerProps) {
+export function OnlinePlayer({ room, side, color, you, serverNow, align }: OnlinePlayerProps) {
   const player = room.players[side];
   const isPlaying = room.status === 'playing';
   const isActive = isPlaying && (room.moves.length % 2 === 0 ? 'red' : 'black') === side;
@@ -44,6 +45,7 @@ export function OnlinePlayer({ room, side, color, you, serverNow }: OnlinePlayer
       note={[rating, colorName, absentUntil === null ? presentNote : absentNote].filter(Boolean).join('，')}
       isActive={isActive}
       isUrgent={absentUntil !== null || isLow}
+      align={align}
     >
       <span className={isLow ? 'clock is-urgent' : 'clock'} role="timer">
         {formatClock(reading.phase === 'byoyomi' ? reading.remainingMs : reading.mainLeft)}

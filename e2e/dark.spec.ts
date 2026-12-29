@@ -55,18 +55,40 @@ test('a whole game on one device, starting from the lobby', async ({ page, isMob
   if (isMobile) {
     const prompt = page.getByRole('heading', { name: '請將裝置轉為橫向' });
     await expect(prompt).toBeVisible();
+    for (const viewport of [{ width: 844, height: 390 }, { width: 667, height: 375 }]) {
+      await page.setViewportSize(viewport);
+      await expect(prompt).toBeHidden();
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      const scrollHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+      expect(scrollHeight).toBeLessThanOrEqual(viewport.height);
+      const boardBox = (await page.getByRole('group', { name: '棋盤' }).boundingBox())!;
+      const leftTrayBox = (await page.locator('.captured-slot-left').boundingBox())!;
+      const rightTrayBox = (await page.locator('.captured-slot-right').boundingBox())!;
+      expect(leftTrayBox.x + leftTrayBox.width).toBeLessThanOrEqual(boardBox.x + 2);
+      expect(rightTrayBox.x).toBeGreaterThanOrEqual(boardBox.x + boardBox.width - 2);
+      const squareSize = ((66 / 552) * boardBox.width);
+      expect(squareSize).toBeGreaterThanOrEqual(52);
+      await expect(page.getByRole('group', { name: '棋盤' })).toBeInViewport({ ratio: 1 });
+      for (const control of await page.locator('.actions button:visible, .actions a:visible').all()) {
+        await expect(control).toBeInViewport({ ratio: 1 });
+        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+    }
     await page.setViewportSize({ width: 844, height: 390 });
-    await expect(prompt).toBeHidden();
-    expect(await overflow(page)).toBeLessThanOrEqual(0);
-    await expect(page.getByRole('group', { name: '棋盤' })).toBeInViewport({ ratio: 1 });
-    for (const control of await page.locator('.actions button:visible').all()) await expect(control).toBeInViewport({ ratio: 1 });
   }
   await expect(facedown(page)).toHaveCount(32);
   await expect(page.locator('.square-names')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: '棋譜' })).toHaveCount(0);
   await expect(page.getByRole('complementary', { name: '紅方吃子' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: '黑方吃子' })).toBeVisible();
-  await square(page, '蓋住的棋子 d1').click();
-  await expect(record(page)).toContainText('d1 翻出');
+  const timer = page.getByRole('timer', { name: '剩餘秒數' });
+  const initialSeconds = Number(await timer.textContent());
+  expect(initialSeconds).toBeGreaterThanOrEqual(15);
+  expect(initialSeconds).toBeLessThanOrEqual(20);
+  await page.waitForTimeout(1200);
+  expect(Number(await timer.textContent())).toBeLessThan(initialSeconds);
+  await square(page, '蓋住的棋子 d1').dispatchEvent('pointerdown', { button: 0, isPrimary: true, pointerType: 'touch' });
+  await expect(square(page, '蓋住的棋子 d1')).toHaveCount(0);
   await expect(status(page)).toContainText('還有 31 枚沒翻開');
   const again = square(page, '再來一局');
   while (!(await again.isVisible())) await playTurn(page);
@@ -83,21 +105,28 @@ test('the computer answers in dark chess', async ({ page, isMobile }) => {
   if (isMobile) {
     const prompt = page.getByRole('heading', { name: '請將裝置轉為橫向' });
     await expect(prompt).toBeVisible();
+    for (const viewport of [{ width: 844, height: 390 }, { width: 667, height: 375 }]) {
+      await page.setViewportSize(viewport);
+      await expect(prompt).toBeHidden();
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
+    }
     await page.setViewportSize({ width: 844, height: 390 });
-    await expect(prompt).toBeHidden();
   }
   await page.getByText('困難', { exact: true }).click();
   await page.getByRole('button', { name: '開始對弈' }).click();
   if (isMobile) {
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     await expect(page.getByRole('group', { name: '棋盤' })).toBeInViewport({ ratio: 1 });
-    for (const control of await page.locator('.actions button:visible').all()) await expect(control).toBeInViewport({ ratio: 1 });
+    for (const control of await page.locator('.actions button:visible, .actions a:visible').all()) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
   }
-  for (const ply of [2, 4, 6]) {
+  for (let round = 0; round < 3; round++) {
     await playTurn(page);
     await expect(status(page)).toContainText('輪到你走棋', { timeout: 10_000 });
-    await expect(record(page).locator('.move-red, .move-black')).toHaveCount(ply);
   }
+  expect(await facedown(page).count()).toBeLessThan(32);
   expect(errors).toEqual([]);
 });
 
@@ -108,12 +137,17 @@ test('two browsers finish a game that a visitor follows and that can be replayed
   await expect(visitor.getByRole('heading', { name: '暗棋' })).toBeVisible();
 
   await square(first, '蓋住的棋子 c2').click();
-  for (const page of [first, second, visitor]) await expect(record(page)).toContainText('c2 翻出');
+  for (const page of [first, second]) {
+    await expect(square(page, '蓋住的棋子 c2')).toHaveCount(0);
+    await expect(status(page)).toContainText('還有 31 枚沒翻開');
+  }
+  await expect(record(visitor)).toContainText('c2 翻出');
   await expect(square(first, '悔棋')).toHaveCount(0);
+  await expect(first.getByRole('list', { name: '棋譜' })).toHaveCount(0);
 
   // Coming back must neither lose the game nor bring anything else to light.
   await second.reload();
-  await expect(record(second)).toContainText('c2 翻出');
+  await expect(square(second, '蓋住的棋子 c2')).toHaveCount(0);
   await expect(second.getByRole('button', { name: /^蓋住的棋子/ })).toHaveCount(31);
 
   const over = square(first, '再來一局');

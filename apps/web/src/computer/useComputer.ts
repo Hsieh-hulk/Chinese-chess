@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Thinker } from './computer.ts';
 
 /** Even a quick answer waits this long, so that the own move can be taken in first. */
-const MIN_THINKING_MS = 600;
+const MIN_THINKING_MS = 200;
 
 export interface Opponent<Played, Choice> {
   readonly createComputer: () => Thinker<Played, Choice>;

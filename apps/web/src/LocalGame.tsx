@@ -1,3 +1,4 @@
+import type { MatchResult } from '@xiangqi/protocol';
 import {
   createGame, opponentOf, playMove, undoMoves, type Game, type Move, type Side,
 } from '@xiangqi/rules';
@@ -11,6 +12,7 @@ import { PlayerBar } from './PlayerBar.tsx';
 import { Link } from './router.tsx';
 import { cueFor, type Cue } from './sound/cues.ts';
 import { triggerHaptic } from './sound/haptics.ts';
+import { MAX_CONSECUTIVE_TIMEOUTS, pickAutoXiangqiMove, URGENT_SECONDS, useTurnCountdown } from './turnTimer.ts';
 
 const BOTH_SIDES: readonly Side[] = ['red', 'black'];
 
@@ -21,8 +23,8 @@ interface LocalGameProps {
   readonly opponent?: Opponent<Game, Move>;
 }
 
-function statusText(game: Game, inCheck: boolean, human: Side | undefined): string {
-  if (game.result) return `${resultHeadline(game.result)}，${resultReason(game.result)}`;
+function statusText(game: Game, result: MatchResult | null, inCheck: boolean, human: Side | undefined): string {
+  if (result) return `${resultHeadline(result)}，${resultReason(result)}`;
   const { turn } = game.position;
   const next = human === undefined ? `輪到${SIDE_NAMES[turn]}` : turn === human ? '輪到你走棋' : '電腦思考中';
   return (inCheck ? '將軍！' : '') + next;
@@ -31,48 +33,118 @@ function statusText(game: Game, inCheck: boolean, human: Side | undefined): stri
 /** A game on this device, between two people or against the computer. */
 export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
   const [game, setGame] = useState(() => createGame(initialFen));
+  const [gameId, setGameId] = useState(0);
   const [confirming, setConfirming] = useState(false);
+  const [timeoutResult, setTimeoutResult] = useState<MatchResult | null>(null);
+  const [timeouts, setTimeouts] = useState<Record<Side, number>>({ red: 0, black: 0 });
+  const [timeoutNotice, setTimeoutNotice] = useState<string | null>(null);
   const settings = useBoardSettings();
   const human = opponent?.human;
   const { turn } = game.position;
+  const activeResult: MatchResult | null = timeoutResult ?? game.result;
+  const isOver = activeResult !== null;
 
   const latest = game.history.at(-1);
-  const inCheck = !game.result && latest?.check === true;
+  const inCheck = !isOver && latest?.check === true;
   const bottomSide: Side = (human === 'black') !== settings.turned ? 'black' : 'red';
-  const announcement = game.result ? resultHeadline(game.result) : inCheck ? '將軍' : null;
+  const announcement = activeResult ? resultHeadline(activeResult) : inCheck ? '將軍' : null;
   // Against the computer, its answer goes together with the own move.
   const pliesToUndo = human !== undefined && turn === human ? 2 : 1;
 
-  const handleMove = (move: Move) => {
+  const applyMove = (move: Move) => {
     const outcome = playMove(game, move);
-    if (!outcome.ok) return;
+    if (!outcome.ok) return false;
     setGame(outcome.game);
     const cue = cueFor(outcome.game);
     if (cue) {
       if (cue !== 'check') triggerHaptic(cue);
       if (!settings.muted) playCue?.(cue);
     }
+    return true;
   };
+
+  const handleManualMove = (move: Move) => {
+    if (isOver) return;
+    setConfirming(false);
+    if (applyMove(move)) {
+      setTimeoutNotice(null);
+      setTimeouts((counts) => (counts[turn] === 0 ? counts : { ...counts, [turn]: 0 }));
+    }
+  };
+
   const handleSelect = () => {
     triggerHaptic('select');
     if (!settings.muted) playCue?.('select');
   };
-  const hasFailed = useComputer(opponent, game, handleMove);
+
+  const handleTimeout = () => {
+    if (isOver) return;
+    const count = timeouts[turn] + 1;
+    if (count >= MAX_CONSECUTIVE_TIMEOUTS) {
+      setTimeoutResult({ winner: opponentOf(turn), reason: 'timeout' });
+      setTimeoutNotice(null);
+      triggerHaptic('end');
+      if (!settings.muted) playCue?.('end');
+      return;
+    }
+    const auto = pickAutoXiangqiMove(game);
+    if (!auto) return;
+    if (applyMove(auto)) {
+      setTimeouts((counts) => ({ ...counts, [turn]: count }));
+      setTimeoutNotice(`超時，系統代走（第 ${count}/${MAX_CONSECUTIVE_TIMEOUTS} 次）`);
+    }
+  };
+
+  const isHumanTurn = !isOver && (human === undefined || turn === human);
+  const secondsLeft = useTurnCountdown({
+    enabled: isHumanTurn,
+    turnKey: `${gameId}-${game.history.length}`,
+    onTimeout: handleTimeout,
+  });
+  const isLow = isHumanTurn && secondsLeft <= URGENT_SECONDS;
+
+  const gameForComputer = isOver ? { ...game, result: game.result ?? { winner: null, reason: 'move-limit' as const } } : game;
+  const hasFailed = useComputer(opponent, gameForComputer, applyMove);
 
   const restart = () => {
+    setGameId((id) => id + 1);
     setGame(createGame(initialFen));
+    setTimeoutResult(null);
+    setTimeouts({ red: 0, black: 0 });
+    setTimeoutNotice(null);
     setConfirming(false);
   };
   const requestRestart = () => {
-    if (game.result || game.history.length === 0) restart();
+    if (isOver || game.history.length === 0) restart();
     else setConfirming(true);
+  };
+  const undo = () => {
+    setGameId((id) => id + 1);
+    setGame(undoMoves(game, pliesToUndo));
+    setTimeoutResult(null);
+    setTimeouts({ red: 0, black: 0 });
+    setTimeoutNotice(null);
   };
 
   const player = (side: Side) => {
-    const isActive = !game.result && turn === side;
-    const outcome = game.result && (game.result.winner === null ? '和棋' : game.result.winner === side ? '勝' : '負');
+    const isActive = !isOver && turn === side;
+    const outcome = activeResult && (activeResult.winner === null ? '和棋' : activeResult.winner === side ? '勝' : '負');
     const name = !opponent ? SIDE_NAMES[side] : side === human ? '你' : `電腦（${opponent.levelName}）`;
-    return <PlayerBar side={side} name={name} note={outcome ?? (isActive ? '請走棋' : '等待對方')} isActive={isActive} />;
+    return (
+      <PlayerBar
+        side={side}
+        name={name}
+        note={outcome ?? (isActive ? '請走棋' : '等待對方')}
+        isActive={isActive}
+        isUrgent={isActive && isLow}
+      >
+        {isActive && (
+          <span className={isLow ? 'clock is-urgent' : 'clock'} role="timer" aria-label="剩餘秒數">
+            {secondsLeft}
+          </span>
+        )}
+      </PlayerBar>
+    );
   };
 
   return (
@@ -84,18 +156,17 @@ export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
         flipped={bottomSide === 'black'}
         controls={human === undefined ? BOTH_SIDES : [human]}
         announcement={announcement}
+        isOver={isOver}
         confirmMoves={settings.confirmMoves}
-        onMove={(move) => {
-          setConfirming(false);
-          handleMove(move);
-        }}
+        onMove={handleManualMove}
         onSelect={handleSelect}
       />
       {player(bottomSide)}
       <section className="record" aria-label="對局紀錄">
-        <p role="status" className={game.result || inCheck ? 'status is-urgent' : 'status'}>
+        <p role="status" className={isOver || inCheck || timeoutNotice ? 'status is-urgent' : 'status'}>
           {latest && <span className="visually-hidden">{`${SIDE_NAMES[latest.side]}${latest.notation}。`}</span>}
-          {statusText(game, inCheck, human)}
+          {statusText(game, activeResult, inCheck, human)}
+          {!isOver && timeoutNotice && <span className="status-note">{timeoutNotice}</span>}
         </p>
         {hasFailed && <p role="alert" className="notice">電腦無法思考。請檢查網路，再重新整理頁面開始新的一局。</p>}
         <MoveList history={game.history} />
@@ -111,13 +182,13 @@ export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
             <button
               type="button"
               disabled={game.history.length < pliesToUndo}
-              onClick={() => setGame(undoMoves(game, pliesToUndo))}
+              onClick={undo}
             >
               悔棋
             </button>
             <SettingsButtons settings={settings} />
-            <button type="button" className={game.result ? 'is-primary' : undefined} onClick={requestRestart}>
-              {game.result ? '再來一局' : '新對局'}
+            <button type="button" className={isOver ? 'is-primary' : undefined} onClick={requestRestart}>
+              {isOver ? '再來一局' : '新對局'}
             </button>
           </>
         )}

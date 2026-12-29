@@ -2,12 +2,12 @@ import {
   colorOf, DARK_FILES, DARK_RANKS, DARK_SQUARES, darkRequests, formatDarkRequest, formatDarkSquare, opponentOf, pieceName,
   type DarkCell, type DarkGame, type DarkRequest, type Side,
 } from '@xiangqi/rules';
-import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { cornerBracketsPath, PieceDefs, WoodPiece, WoodSurface } from '../board/BoardSurface.tsx';
 import { capturedPieces } from '../board/captured.ts';
 import { CapturedTray } from '../board/CapturedTray.tsx';
 import { CELL, type Point } from '../board/geometry.ts';
-import { clientToSvgPoint, resolveTargetSquare } from '../board/touchTarget.ts';
+import { clientToSvgPoint, resolveActionableSquare, resolveTargetSquare } from '../board/touchTarget.ts';
 import { usePieceDrag } from '../board/usePieceDrag.ts';
 import { SIDE_NAMES } from '../labels.ts';
 
@@ -18,8 +18,10 @@ const BOTTOM = HEIGHT - MARGIN;
 const RIGHT = WIDTH - MARGIN;
 const PIECE_RADIUS = CELL * 0.44;
 const HINT_ZONE_SIZE = CELL * 0.92;
-const SNAP_FACTOR = 0.64;
-const TOUCH_DRAG_LIFT = 26;
+const SNAP_FACTOR = 0.72;
+const ACTION_SNAP_FACTOR = 0.68;
+const TOUCH_DRAG_LIFT = 18;
+const DRAG_MIN_Y = MARGIN + CELL * 0.5;
 
 const lines = (count: number, start: number) => Array.from({ length: count + 1 }, (_, i) => start + i * CELL);
 
@@ -77,8 +79,12 @@ export interface DarkBoardProps {
   readonly controls: readonly Side[];
   /** Colour played by the bottom seat, or null before the first flip. */
   readonly bottomColor?: Side | null;
+  /** Colour played by the left-side player in the flanking-tray HUD. */
+  readonly leftColor?: Side | null;
   /** Shown across the board once the game is over. */
   readonly announcement: string | null;
+  /** Set when the game ended for a reason outside the rules, such as time. */
+  readonly isOver?: boolean;
   /** Asks for a second tap before a piece is turned up or moved. */
   readonly confirmMoves?: boolean;
   readonly onRequest: (request: DarkRequest) => void;
@@ -88,14 +94,22 @@ export interface DarkBoardProps {
 
 /** Half a board of 32 squares laid out horizontally (8x4) for landscape play. */
 export function DarkBoard({
-  game, controls, bottomColor = null, announcement, confirmMoves = false, onRequest, onSelect,
+  game,
+  controls,
+  bottomColor = null,
+  leftColor = null,
+  announcement,
+  isOver = game.result !== null,
+  confirmMoves = false,
+  onRequest,
+  onSelect,
 }: DarkBoardProps) {
   const { position } = game;
 
   const svgRef = useRef<SVGSVGElement>(null);
+  const dragNodeRef = useRef<SVGGElement>(null);
   const [selection, setSelection] = useState<{ square: number; position: DarkGame['position'] } | null>(null);
   const [proposal, setProposal] = useState<{ request: DarkRequest; position: DarkGame['position'] } | null>(null);
-  const [pressedSquare, setPressedSquare] = useState<number | null>(null);
   // Both belong to the position they were made in.
   const selected = selection?.position === position ? selection.square : null;
   const proposed = proposal?.position === position ? proposal.request : null;
@@ -103,7 +117,7 @@ export function DarkBoard({
   const requests = useMemo(() => darkRequests(position), [position]);
   const pieces = useMemo(() => trackCells(game), [game]);
   const captured = useMemo(() => capturedPieces(game.history), [game.history]);
-  const isActive = !game.result && controls.includes(position.turn);
+  const isActive = !isOver && controls.includes(position.turn);
   const color = colorOf(position, position.turn);
   const targetsFor = (from: number | null) =>
     new Set(from === null ? [] : requests.flatMap((request) => (request.kind === 'move' && request.from === from ? [request.to] : [])));
@@ -123,7 +137,9 @@ export function DarkBoard({
   };
   const isProposed = (request: DarkRequest) => proposed !== null && formatDarkRequest(proposed) === formatDarkRequest(request);
   const blockedSquares = new Set(
-    position.board.flatMap((_, square) => (canSelect(square) || canFlip(square) ? [square] : [])),
+    position.board.flatMap((cell, square) =>
+      isActive && (cell === 'hidden' || (cell !== null && cell.side === color)) ? [square] : [],
+    ),
   );
 
   const select = (square: number | null) => {
@@ -142,7 +158,7 @@ export function DarkBoard({
     submit({ kind: 'flip', square });
   };
 
-  const { dragged, startPress, isClickSuppressed } = usePieceDrag({
+  const { dragged, startPress, markPointerHandled, clearSuppressedClick, consumeSuppressedClick } = usePieceDrag({
     svgRef,
     viewWidth: WIDTH,
     viewHeight: HEIGHT,
@@ -158,21 +174,70 @@ export function DarkBoard({
         snapFactor: SNAP_FACTOR,
       }),
     canDrag: canSelect,
+    touchLift: TOUCH_DRAG_LIFT,
+    minY: DRAG_MIN_Y,
+    dragNodeRef,
     onDragStart: (square) => {
-      setPressedSquare(null);
       if (square !== selected) select(square);
     },
     onDrop: (from, to) => {
-      setPressedSquare(null);
       if (to !== null && targetsFor(from).has(to)) submit({ kind: 'move', from, to });
+    },
+    onTapRelease: (_, wasAlreadySelected) => {
+      if (wasAlreadySelected) select(null);
     },
   });
 
-  const handleClick = (event: MouseEvent, square: number) => {
-    setPressedSquare(null);
-    if (isClickSuppressed()) return;
+  const handlePointerDown = (event: ReactPointerEvent, square: number) => {
+    if (!event.isPrimary || event.button !== 0 || !isActive) return;
+    clearSuppressedClick();
+    const point = clientToSvgPoint(svgRef.current, event.clientX, event.clientY, WIDTH, HEIGHT);
     if (selected !== null) {
-      const point = clientToSvgPoint(svgRef.current, event.clientX, event.clientY, WIDTH, HEIGHT);
+      const resolved = resolveTargetSquare({
+        point,
+        exactSquare: square,
+        targets,
+        blockedSquares,
+        centerOf,
+        cellSize: CELL,
+        snapFactor: SNAP_FACTOR,
+      });
+      if (resolved !== null) {
+        markPointerHandled(event.pointerType);
+        submit({ kind: 'move', from: selected, to: resolved });
+        return;
+      }
+    }
+    const actionSquare = resolveActionableSquare({
+      point,
+      exactSquare: square,
+      actionableSquares: blockedSquares,
+      centerOf,
+      cellSize: CELL,
+      snapFactor: ACTION_SNAP_FACTOR,
+    });
+    if (actionSquare === null) {
+      markPointerHandled(event.pointerType);
+      select(null);
+      return;
+    }
+    if (canFlip(actionSquare)) {
+      markPointerHandled(event.pointerType);
+      setSelection(null);
+      submit({ kind: 'flip', square: actionSquare });
+      return;
+    }
+    if (canSelect(actionSquare)) {
+      const wasAlreadySelected = actionSquare === selected;
+      if (!wasAlreadySelected) select(actionSquare);
+      startPress(event, actionSquare, wasAlreadySelected);
+    }
+  };
+
+  const handleClick = (event: MouseEvent, square: number) => {
+    if (consumeSuppressedClick()) return;
+    const point = clientToSvgPoint(svgRef.current, event.clientX, event.clientY, WIDTH, HEIGHT);
+    if (selected !== null) {
       const resolved = resolveTargetSquare({
         point,
         exactSquare: square,
@@ -187,7 +252,15 @@ export function DarkBoard({
         return;
       }
     }
-    choose(square);
+    const actionSquare = resolveActionableSquare({
+      point,
+      exactSquare: square,
+      actionableSquares: blockedSquares,
+      centerOf,
+      cellSize: CELL,
+      snapFactor: ACTION_SNAP_FACTOR,
+    });
+    choose(actionSquare ?? square);
   };
 
   const handleKeyDown = (event: KeyboardEvent, square: number) => {
@@ -209,15 +282,15 @@ export function DarkBoard({
   const drawOrder = dragged
     ? pieces.toSorted((a, b) => Number(a.square === dragged.from) - Number(b.square === dragged.from))
     : pieces;
-  const bottomCaptor: Side = bottomColor ?? 'red';
-  const topCaptor = opponentOf(bottomCaptor);
+  const leftCaptor: Side = leftColor ?? bottomColor ?? 'red';
+  const rightCaptor = opponentOf(leftCaptor);
 
   return (
     <div className="board-arena board-arena-dark">
-      <CapturedTray captor={topCaptor} pieces={captured[topCaptor]} slot="top" />
+      <CapturedTray captor={leftCaptor} pieces={captured[leftCaptor]} slot="left" />
       <svg
         ref={svgRef}
-        className={`board${justCapturedSquare !== null ? ' is-capturing' : ''}`}
+        className="board"
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         role="group"
         aria-label="棋盤"
@@ -276,24 +349,20 @@ export function DarkBoard({
           const isDragged = dragged?.from === square;
           const isMoving = square === selected && proposed?.kind === 'move';
           const basePoint = isDragged
-            ? {
-                x: dragged.point.x,
-                y: dragged.isTouch ? Math.max(MARGIN + PIECE_RADIUS * 0.5, dragged.point.y - TOUCH_DRAG_LIFT) : dragged.point.y,
-              }
+            ? dragged.point
             : centerOf(isMoving ? proposed.to : square);
           const isPending = isMoving || isProposed({ kind: 'flip', square });
           const isJustFlipped = square === justFlippedSquare;
-          const isPressed = !isDragged && pressedSquare === square && (canFlip(square) || canSelect(square));
           const state = [
             isDragged ? 'is-dragged' : isPending ? 'is-proposed' : square === selected ? 'is-selected' : '',
             isJustFlipped ? 'is-just-flipped' : '',
-            isPressed ? 'is-pressed' : '',
           ]
             .filter(Boolean)
             .join(' ');
           return (
             <g
               key={id}
+              ref={isDragged ? dragNodeRef : undefined}
               className={`piece piece-${cell === 'hidden' ? 'hidden' : cell.side}${state ? ` ${state}` : ''}`}
               style={{ transform: `translate(${basePoint.x}px, ${basePoint.y}px)` }}
               aria-hidden="true"
@@ -363,19 +432,13 @@ export function DarkBoard({
               // Every square stays focusable, so focus survives the move that was just played.
               tabIndex={isActionable ? 0 : -1}
               onClick={(event) => handleClick(event, square)}
-              onPointerDown={(event) => {
-                if (canFlip(square) || canSelect(square)) setPressedSquare(square);
-                startPress(event, square);
-              }}
-              onPointerUp={() => setPressedSquare(null)}
-              onPointerCancel={() => setPressedSquare(null)}
-              onPointerLeave={() => setPressedSquare(null)}
+              onPointerDown={(event) => handlePointerDown(event, square)}
               onKeyDown={(event) => handleKeyDown(event, square)}
             />
           );
         })}
       </svg>
-      <CapturedTray captor={bottomCaptor} pieces={captured[bottomCaptor]} slot="bottom" />
+      <CapturedTray captor={rightCaptor} pieces={captured[rightCaptor]} slot="right" />
     </div>
   );
 }

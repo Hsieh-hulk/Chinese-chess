@@ -1,3 +1,4 @@
+import type { MatchResult } from '@xiangqi/protocol';
 import {
   createDarkGame, createDeal, opponentOf, playDark, resolveDark, type DarkDeal, type DarkGame, type DarkRequest, type Side,
 } from '@xiangqi/rules';
@@ -5,12 +6,12 @@ import { useState } from 'react';
 import { SettingsButtons, useBoardSettings } from '../boardSettings.tsx';
 import { useComputer, type Opponent } from '../computer/useComputer.ts';
 import { resultReason, SEAT_NAMES, SIDE_NAMES } from '../labels.ts';
-import { DARK_HINT, MoveList } from '../MoveList.tsx';
 import { colorIn, darkNote, headlineOf, latestMove, seatName, type Played } from '../played.ts';
 import { PlayerBar } from '../PlayerBar.tsx';
 import { Link } from '../router.tsx';
 import { cueFor, type Cue } from '../sound/cues.ts';
 import { triggerHaptic } from '../sound/haptics.ts';
+import { MAX_CONSECUTIVE_TIMEOUTS, pickAutoDarkRequest, URGENT_SECONDS, useTurnCountdown } from '../turnTimer.ts';
 import { DarkBoard } from './DarkBoard.tsx';
 
 const BOTH_SEATS: readonly Side[] = ['red', 'black'];
@@ -24,8 +25,8 @@ interface DarkLocalGameProps {
   readonly createDeal?: (() => DarkDeal) | undefined;
 }
 
-function statusText(played: Played & { variant: 'dark' }, human: Side | undefined): string {
-  const { result, position: { turn } } = played.game;
+function statusText(played: Played & { variant: 'dark' }, result: MatchResult | null, human: Side | undefined): string {
+  const { turn } = played.game.position;
   if (result) return `${headlineOf(played, result)}，${resultReason(result)}`;
   if (human === undefined) return `輪到${seatName(played, turn)}`;
   return turn === human ? '輪到你走棋' : '電腦思考中';
@@ -34,41 +35,93 @@ function statusText(played: Played & { variant: 'dark' }, human: Side | undefine
 /** Dark chess on this device, between two people or against the computer. */
 export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDeal }: DarkLocalGameProps) {
   const [table, setTable] = useState(() => ({ game: createDarkGame(), deal: deal() }));
+  const [gameId, setGameId] = useState(0);
   const [confirming, setConfirming] = useState(false);
+  const [timeoutResult, setTimeoutResult] = useState<MatchResult | null>(null);
+  const [timeouts, setTimeouts] = useState<Record<Side, number>>({ red: 0, black: 0 });
+  const [timeoutNotice, setTimeoutNotice] = useState<string | null>(null);
   const settings = useBoardSettings();
   const { game } = table;
   const played = { variant: 'dark', game } as const;
   const human = opponent?.human;
   const bottomSeat = human ?? 'red';
+  const topSeat = opponentOf(bottomSeat);
+  const activeResult: MatchResult | null = timeoutResult ?? game.result;
+  const isOver = activeResult !== null;
 
-  const handleRequest = (request: DarkRequest) => {
+  const applyRequest = (request: DarkRequest) => {
     const outcome = playDark(game, resolveDark(request, table.deal));
-    if (!outcome.ok) return;
+    if (!outcome.ok) return false;
     setTable({ ...table, game: outcome.game });
     const cue = cueFor(outcome.game);
     if (cue) {
       if (cue !== 'check') triggerHaptic(cue);
       if (!settings.muted) playCue?.(cue);
     }
+    return true;
   };
+
+  const handleManualRequest = (request: DarkRequest) => {
+    if (isOver) return;
+    const seat = game.position.turn;
+    setConfirming(false);
+    if (applyRequest(request)) {
+      setTimeoutNotice(null);
+      setTimeouts((counts) => (counts[seat] === 0 ? counts : { ...counts, [seat]: 0 }));
+    }
+  };
+
   const handleSelect = () => {
     triggerHaptic('select');
     if (!settings.muted) playCue?.('select');
   };
-  const hasFailed = useComputer(opponent, game, handleRequest);
+
+  const handleTimeout = () => {
+    if (isOver) return;
+    const seat = game.position.turn;
+    const count = timeouts[seat] + 1;
+    if (count >= MAX_CONSECUTIVE_TIMEOUTS) {
+      setTimeoutResult({ winner: opponentOf(seat), reason: 'timeout' });
+      setTimeoutNotice(null);
+      triggerHaptic('end');
+      if (!settings.muted) playCue?.('end');
+      return;
+    }
+    const auto = pickAutoDarkRequest(game);
+    if (!auto) return;
+    if (applyRequest(auto)) {
+      setTimeouts((counts) => ({ ...counts, [seat]: count }));
+      setTimeoutNotice(`超時，系統代走（第 ${count}/${MAX_CONSECUTIVE_TIMEOUTS} 次）`);
+    }
+  };
+
+  const isHumanTurn = !isOver && (human === undefined || game.position.turn === human);
+  const secondsLeft = useTurnCountdown({
+    enabled: isHumanTurn,
+    turnKey: `${gameId}-${game.history.length}`,
+    onTimeout: handleTimeout,
+  });
+  const isLow = isHumanTurn && secondsLeft <= URGENT_SECONDS;
+
+  const gameForComputer = isOver ? { ...game, result: game.result ?? { winner: null, reason: 'idle-limit' as const } } : game;
+  const hasFailed = useComputer(opponent, gameForComputer, applyRequest);
 
   const restart = () => {
+    setGameId((id) => id + 1);
     setTable({ game: createDarkGame(), deal: deal() });
+    setTimeoutResult(null);
+    setTimeouts({ red: 0, black: 0 });
+    setTimeoutNotice(null);
     setConfirming(false);
   };
   const requestRestart = () => {
-    if (game.result || game.history.length === 0) restart();
+    if (isOver || game.history.length === 0) restart();
     else setConfirming(true);
   };
 
-  const player = (seat: Side) => {
-    const isActive = !game.result && game.position.turn === seat;
-    const outcome = game.result && (game.result.winner === null ? '和棋' : game.result.winner === seat ? '勝' : '負');
+  const player = (seat: Side, align: 'left' | 'right') => {
+    const isActive = !isOver && game.position.turn === seat;
+    const outcome = activeResult && (activeResult.winner === null ? '和棋' : activeResult.winner === seat ? '勝' : '負');
     const color = colorIn(played, seat);
     const who = !opponent ? SEAT_NAMES[seat] : seat === human ? '你' : `電腦（${opponent.levelName}）`;
     return (
@@ -78,52 +131,68 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
         name={color ? `${who}，${SIDE_NAMES[color]}` : who}
         note={outcome ?? (isActive ? '請走棋' : '等待對方')}
         isActive={isActive}
+        isUrgent={isActive && isLow}
+        align={align}
       />
     );
   };
 
+  const isLeftTurn = !isOver && game.position.turn === bottomSeat;
+  const isRightTurn = !isOver && game.position.turn === topSeat;
   const note = darkNote(played);
+  const turnText = statusText(played, activeResult, human);
+  const visibleStatus = activeResult
+    ? turnText
+    : [timeoutNotice ?? turnText, note].filter(Boolean).join(' · ');
+
   return (
-    <main className="match match-dark">
-      <h1><Link to="/">暗棋</Link></h1>
-      {player(opponentOf(bottomSeat))}
+    <main className="match match-dark match-dark-play">
+      <h1 className="visually-hidden">暗棋</h1>
+      <header className="dark-hud">
+        {player(bottomSeat, 'left')}
+        <div className={isLow ? 'turn-medallion is-urgent' : 'turn-medallion'}>
+          <span className={isLeftTurn ? 'turn-arrow is-active' : 'turn-arrow'} aria-hidden="true">◀</span>
+          <div className="turn-shield">
+            <span className="turn-label">{isOver ? '終局' : '倒數'}</span>
+            <span className="turn-seconds" role="timer" aria-label="剩餘秒數">{isOver ? '0' : secondsLeft}</span>
+          </div>
+          <span className={isRightTurn ? 'turn-arrow is-active' : 'turn-arrow'} aria-hidden="true">▶</span>
+        </div>
+        {player(topSeat, 'right')}
+      </header>
       <DarkBoard
         game={game}
         controls={human === undefined ? BOTH_SEATS : [human]}
-        bottomColor={colorIn(played, bottomSeat)}
-        announcement={game.result && headlineOf(played, game.result)}
+        leftColor={colorIn(played, bottomSeat)}
+        announcement={activeResult && headlineOf(played, activeResult)}
+        isOver={isOver}
         confirmMoves={settings.confirmMoves}
-        onRequest={(request) => {
-          setConfirming(false);
-          handleRequest(request);
-        }}
+        onRequest={handleManualRequest}
         onSelect={handleSelect}
       />
-      {player(bottomSeat)}
-      <section className="record" aria-label="對局紀錄">
-        <p role="status" className={game.result ? 'status is-urgent' : 'status'}>
+      <footer className="dark-footer">
+        <p role="status" className={isOver || timeoutNotice ? 'dark-status is-urgent' : 'dark-status'}>
           <span className="visually-hidden">{latestMove(played)}</span>
-          {statusText(played, human)}
-          {note && <span className="status-note">{note}</span>}
+          {visibleStatus}
         </p>
         {hasFailed && <p role="alert" className="notice">電腦無法思考。請檢查網路，再重新整理頁面開始新的一局。</p>}
-        <MoveList history={game.history} hint={DARK_HINT} />
-      </section>
-      <div className="actions">
-        {confirming ? (
-          <>
-            <button type="button" className="is-primary" onClick={restart}>放棄並重新開始</button>
-            <button type="button" onClick={() => setConfirming(false)}>繼續這局</button>
-          </>
-        ) : (
-          <>
-            <button type="button" className={game.result ? 'is-primary' : undefined} onClick={requestRestart}>
-              {game.result ? '再來一局' : '新對局'}
-            </button>
-            <SettingsButtons settings={settings} canTurn={false} />
-          </>
-        )}
-      </div>
+        <div className="actions">
+          {confirming ? (
+            <>
+              <button type="button" className="is-primary" onClick={restart}>放棄並重新開始</button>
+              <button type="button" onClick={() => setConfirming(false)}>繼續這局</button>
+            </>
+          ) : (
+            <>
+              <button type="button" className={isOver ? 'is-primary' : undefined} onClick={requestRestart}>
+                {isOver ? '再來一局' : '新對局'}
+              </button>
+              <SettingsButtons settings={settings} canTurn={false} />
+              <Link to="/" className="button">回大廳</Link>
+            </>
+          )}
+        </div>
+      </footer>
     </main>
   );
 }

@@ -25,7 +25,6 @@ afterEach(() => {
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const status = () => screen.getByRole('status').textContent;
-const record = () => within(screen.getByRole('list', { name: '棋譜' }));
 const flip = (square: string) => fireEvent.click(button(`蓋住的棋子 ${square}`));
 
 async function open(path: string, answers: Parameters<typeof createFakeConnection>[0] = {}) {
@@ -69,7 +68,8 @@ describe('on one device', () => {
     start();
     expect(status()).toContain('輪到先手');
     flip('a2');
-    expect(record().getByText('a2 翻出將')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '黑方將 a2' })).toBeTruthy();
+    expect(screen.queryByRole('list', { name: '棋譜' })).toBeNull();
     expect(status()).toContain('輪到紅方');
     expect(status()).toContain('還有 31 枚沒翻開');
   });
@@ -86,29 +86,71 @@ describe('on one device', () => {
     fireEvent.click(button('黑方將 a2'));
     expect(document.querySelectorAll('.hint-zone, .hint-capture-zone').length).toBeGreaterThan(0);
     fireEvent.click(button('走到 a1，吃傌'));
-    expect(record().getByText('將 a2 吃傌 a1')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '黑方將 a1' })).toBeTruthy();
     expect(within(screen.getByRole('complementary', { name: '黑方吃子' })).getByText('傌')).toBeTruthy();
     expect(within(screen.getByRole('complementary', { name: '紅方吃子' })).queryByText('傌')).toBeNull();
     expect(playCue).toHaveBeenLastCalledWith('capture');
   });
 
-  test('hides coordinate labels and renders both captured trays', () => {
+  test('hides coordinate labels and renders flanking left and right captured trays without move list', () => {
     const { container } = render(<DarkLocalGame createDeal={() => DEAL} />);
     expect(container.querySelector('.square-names')).toBeNull();
+    expect(screen.queryByRole('list', { name: '棋譜' })).toBeNull();
+    expect(container.querySelector('.captured-slot-left')).toBeTruthy();
+    expect(container.querySelector('.captured-slot-right')).toBeTruthy();
     expect(screen.getByRole('complementary', { name: '紅方吃子' })).toBeTruthy();
     expect(screen.getByRole('complementary', { name: '黑方吃子' })).toBeTruthy();
   });
 
-  test('renders beveled pale-wood slab without crowded bevel and pale-wood backs for hidden pieces', () => {
+  test('renders lightweight wood slab without feTurbulence filter and jade backs for hidden pieces', () => {
     const { container } = render(<DarkLocalGame createDeal={() => DEAL} />);
     expect(container.querySelector('.board-wood')).toBeTruthy();
-    expect(container.querySelector('.board-wood-filter')).toBeTruthy();
+    expect(container.querySelector('feTurbulence')).toBeNull();
+    expect(container.querySelector('.board-wood-grain-overlay')).toBeTruthy();
     expect(container.querySelector('.board-slab-light')).toBeTruthy();
     expect(container.querySelector('.board-slab-shadow')).toBeTruthy();
     expect(container.querySelector('.board-bevel')).toBeNull();
     expect(container.querySelectorAll('.piece-hidden')).toHaveLength(32);
     expect(container.querySelectorAll('.piece-hidden .piece-back-face')).toHaveLength(32);
     expect(container.querySelectorAll('.piece-hidden .piece-back-emblem')).toHaveLength(32);
+  });
+
+  test('acts immediately on pointerDown and suppresses trailing click', () => {
+    start();
+    const a2 = button('蓋住的棋子 a2');
+    fireEvent.pointerDown(a2, { pointerId: 1, button: 0, isPrimary: true, pointerType: 'touch' });
+    // Flipped immediately before pointerUp or click fires.
+    expect(screen.getByRole('img', { name: '黑方將 a2' })).toBeTruthy();
+    fireEvent.pointerUp(window, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.click(a2);
+    expect(status()).toContain('還有 31 枚沒翻開');
+  });
+
+  test('selects, moves on pointerDown, and deselects on tap release of already-selected piece', () => {
+    start();
+    for (const square of ['b0', 'a3', 'b1', 'a2', 'a1']) flip(square);
+    const svg = screen.getByRole('group', { name: '棋盤' });
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 552, height: 288, right: 552, bottom: 288, x: 0, y: 0, toJSON: () => {},
+    });
+    const center = (file: number, rank: number) => ({
+      clientX: 12 + (file + 0.5) * 66,
+      clientY: 12 + (3 - rank + 0.5) * 66,
+    });
+    const kingHit = button('黑方將 a2');
+    fireEvent.pointerDown(kingHit, { pointerId: 1, button: 0, isPrimary: true, ...center(0, 2) });
+    fireEvent.pointerUp(window, { pointerId: 1, ...center(0, 2) });
+    expect(document.querySelector('.selection-halo')).toBeTruthy();
+
+    fireEvent.pointerDown(kingHit, { pointerId: 2, button: 0, isPrimary: true, ...center(0, 2) });
+    fireEvent.pointerUp(window, { pointerId: 2, ...center(0, 2) });
+    expect(document.querySelector('.selection-halo')).toBeNull();
+
+    fireEvent.pointerDown(kingHit, { pointerId: 3, button: 0, isPrimary: true, ...center(0, 2) });
+    fireEvent.pointerUp(window, { pointerId: 3, ...center(0, 2) });
+    const targetHit = button('走到 a1，吃傌');
+    fireEvent.pointerDown(targetHit, { pointerId: 4, button: 0, isPrimary: true, ...center(0, 1) });
+    expect(screen.getByRole('img', { name: '黑方將 a1' })).toBeTruthy();
   });
 
   test('supports dragging a face-up piece and cancels drops outside the board', () => {
@@ -129,12 +171,12 @@ describe('on one device', () => {
     fireEvent.pointerDown(kingHit, { pointerId: 1, button: 0, isPrimary: true, ...a2 });
     fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientX: -10, clientY: a2.clientY });
     fireEvent.pointerUp(window, { pointerId: 1, clientX: -10, clientY: a2.clientY });
-    expect(record().queryByText('將 a2 吃傌 a1')).toBeNull();
+    expect(screen.queryByRole('img', { name: '黑方將 a1' })).toBeNull();
 
     fireEvent.pointerDown(kingHit, { pointerId: 2, button: 0, isPrimary: true, ...a2 });
     fireEvent.pointerMove(window, { pointerId: 2, buttons: 1, ...a1 });
     fireEvent.pointerUp(window, { pointerId: 2, ...a1 });
-    expect(record().getByText('將 a2 吃傌 a1')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '黑方將 a1' })).toBeTruthy();
   });
 
   test('protects adjacent face-down pieces from magnetic snapping', () => {
@@ -147,8 +189,54 @@ describe('on one device', () => {
     fireEvent.click(button('黑方將 a2'));
     const b1 = button('蓋住的棋子 b1');
     fireEvent.click(b1, { clientX: 12 + 66 + 4, clientY: 12 + 2.5 * 66 });
-    expect(record().getByText(/b1 翻出/)).toBeTruthy();
-    expect(record().queryByText('將 a2 吃傌 a1')).toBeNull();
+    expect(screen.queryByRole('button', { name: '蓋住的棋子 b1' })).toBeNull();
+    expect(screen.queryByRole('img', { name: '黑方將 a1' })).toBeNull();
+  });
+
+  test('snaps an off-center tap on an empty square to an adjacent actionable piece', () => {
+    start();
+    for (const square of ['b0', 'a3', 'b1', 'a2', 'a1']) flip(square);
+    // Move king a2 -> a1 leaving a2 empty, then flip b2? Actually just tap near a1 from empty a2 edge.
+    fireEvent.click(button('黑方將 a2'));
+    fireEvent.click(button('走到 a1，吃傌'));
+    const svg = screen.getByRole('group', { name: '棋盤' });
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 552, height: 288, right: 552, bottom: 288, x: 0, y: 0, toJSON: () => {},
+    });
+    const hits = document.querySelectorAll('.hit');
+    // a2 (square 16) is empty; tap close to b2 (square 17, hidden) at x=12+66-4, y=12+1.5*66.
+    fireEvent.pointerDown(hits[16]!, { pointerId: 10, button: 0, isPrimary: true, clientX: 12 + 62, clientY: 12 + 1.5 * 66 });
+    expect(screen.queryByRole('button', { name: '蓋住的棋子 b2' })).toBeNull();
+  });
+
+  test('runs a 20s countdown, auto-moves on timeout, resets on manual play, and forfeits after 3 consecutive timeouts', () => {
+    const playCue = start();
+    const timer = () => screen.getByRole('timer', { name: '剩餘秒數' }).textContent;
+    expect(timer()).toBe('20');
+    act(() => void vi.advanceTimersByTime(15_000));
+    expect(timer()).toBe('5');
+    expect(document.querySelector('.turn-medallion.is-urgent')).toBeTruthy();
+    act(() => void vi.advanceTimersByTime(5_000));
+    // Red (first seat) timed out once; system auto-flipped a piece.
+    expect(status()).toContain('超時，系統代走（第 1/3 次）');
+    expect(status()).toContain('還有 31 枚沒翻開');
+    expect(timer()).toBe('20');
+    // Black seat plays manually -> keeps black streak at 0.
+    flip(screen.getAllByRole('button', { name: /^蓋住的棋子/ })[0]!.getAttribute('aria-label')!.replace('蓋住的棋子 ', ''));
+    expect(status()).not.toContain('超時，系統代走');
+    // Red seat times out 2nd time.
+    act(() => void vi.advanceTimersByTime(20_000));
+    expect(status()).toContain('超時，系統代走（第 2/3 次）');
+    // Black seat plays manually.
+    flip(screen.getAllByRole('button', { name: /^蓋住的棋子/ })[0]!.getAttribute('aria-label')!.replace('蓋住的棋子 ', ''));
+    // Red seat times out 3rd consecutive time -> forfeit!
+    act(() => void vi.advanceTimersByTime(20_000));
+    expect(status()).toContain('超時判負');
+    expect(playCue).toHaveBeenLastCalledWith('end');
+    expect(screen.queryByRole('button', { name: /^(蓋住的棋子|走到|[紅黑]方)/ })).toBeNull();
+    fireEvent.click(button('再來一局'));
+    expect(timer()).toBe('20');
+    expect(status()).toContain('還有 32 枚沒翻開');
   });
 
   test('with confirmation on, a flip takes a second tap', () => {
@@ -248,7 +336,7 @@ describe('against the computer', () => {
     flip('a0');
     expect(status()).toContain('電腦思考中');
     expect(screen.queryByRole('button', { name: /^蓋住的棋子/ })).toBeNull();
-    expect(await record().findByText('a2 翻出將')).toBeTruthy();
+    expect(await screen.findByRole('img', { name: '黑方將 a2' })).toBeTruthy();
     expect(choose.mock.calls[0]![1]).toBe('medium');
     expect(choose.mock.calls[0]![0].position.board.filter((cell) => cell === 'hidden')).toHaveLength(31);
     expect(JSON.stringify(choose.mock.calls[0])).not.toContain('deal');
@@ -257,7 +345,15 @@ describe('against the computer', () => {
 
   test('it begins when the player goes second', async () => {
     start(['a2'], '後手');
-    expect(await record().findByText('a2 翻出將')).toBeTruthy();
+    expect(await screen.findByRole('img', { name: '黑方將 a2' })).toBeTruthy();
+  });
+
+  test('pauses turn countdown while computer is thinking', () => {
+    start(['a2'], '後手');
+    expect(status()).toContain('電腦思考中');
+    act(() => void vi.advanceTimersByTime(25_000));
+    expect(status()).not.toContain('超時');
+    expect(screen.getByRole('timer', { name: '剩餘秒數' }).textContent).toBe('20');
   });
 });
 
@@ -273,7 +369,8 @@ describe('online', () => {
     expect(fake.sent.at(-1)).toEqual({ name: 'game:move', payload: { code: '884920', move: 'c1', clientSeq: 1, ply: 0 } });
     expect(screen.queryByRole('button', { name: /^蓋住的棋子/ })).toBeNull();
     act(() => fake.announce(room({ moves: ['c1=k'], lastSeq: 1 })));
-    expect(record().getByText('c1 翻出將')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '黑方將 c1' })).toBeTruthy();
+    expect(screen.queryByRole('list', { name: '棋譜' })).toBeNull();
     expect(status()).toContain('等待對方走棋');
     // The first player turned up a black piece, so the opponent has red.
     expect(document.querySelector('[data-player="red"]')?.className).toContain('player-black');
@@ -288,7 +385,8 @@ describe('online', () => {
     expect(screen.queryByRole('button', { name: '悔棋' })).toBeNull();
     fireEvent.click(button('紅方仕 b0'));
     await act(async () => void fireEvent.click(button('走到 b1，吃包')));
-    expect(record().getByText('仕 b0 吃包 b1')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '紅方仕 b1' })).toBeTruthy();
+    expect(within(screen.getByRole('complementary', { name: '紅方吃子' })).getByText('包')).toBeTruthy();
   });
 
   test('the result names the winner\'s colour', async () => {
