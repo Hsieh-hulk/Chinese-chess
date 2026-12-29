@@ -52,6 +52,8 @@ test('static App routes via hash and falls back to Home for online routes', () =
   const fake = createFakeConnection();
   render(<App connection={fake.connection} staticOnly />);
 
+  expect(screen.getByRole('heading', { name: '請將裝置轉為橫向' })).toBeTruthy();
+
   act(() => navigate('/computer', { useHash: true }));
   expect(window.location.hash).toBe('#/computer');
   expect(screen.getByRole('heading', { name: '和電腦下棋' })).toBeTruthy();

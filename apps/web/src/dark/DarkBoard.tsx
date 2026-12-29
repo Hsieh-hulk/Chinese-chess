@@ -2,7 +2,7 @@ import {
   colorOf, DARK_FILES, DARK_RANKS, DARK_SQUARES, darkRequests, formatDarkRequest, formatDarkSquare, opponentOf, pieceName,
   type DarkCell, type DarkGame, type DarkRequest, type Side,
 } from '@xiangqi/rules';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { cornerBracketsPath, PieceDefs, WoodPiece, WoodSurface } from '../board/BoardSurface.tsx';
 import { capturedPieces } from '../board/captured.ts';
 import { CapturedTray } from '../board/CapturedTray.tsx';
@@ -12,81 +12,36 @@ import { usePieceDrag } from '../board/usePieceDrag.ts';
 import { SIDE_NAMES } from '../labels.ts';
 
 const MARGIN = 12;
-const LANDSCAPE_WIDTH = DARK_FILES * CELL + MARGIN * 2;
-const LANDSCAPE_HEIGHT = DARK_RANKS * CELL + MARGIN * 2;
-const PORTRAIT_WIDTH = DARK_RANKS * CELL + MARGIN * 2;
-const PORTRAIT_HEIGHT = DARK_FILES * CELL + MARGIN * 2;
+const WIDTH = DARK_FILES * CELL + MARGIN * 2;
+const HEIGHT = DARK_RANKS * CELL + MARGIN * 2;
+const BOTTOM = HEIGHT - MARGIN;
+const RIGHT = WIDTH - MARGIN;
 const PIECE_RADIUS = CELL * 0.44;
 const HINT_ZONE_SIZE = CELL * 0.92;
 const SNAP_FACTOR = 0.64;
 const TOUCH_DRAG_LIFT = 26;
-const PORTRAIT_QUERY = '(max-width: 640px) and (orientation: portrait)';
 
 const lines = (count: number, start: number) => Array.from({ length: count + 1 }, (_, i) => start + i * CELL);
 
 /** Landscape 8x4 grid with classic center diagonal X. */
-const LANDSCAPE_GRID = [
-  ...lines(DARK_FILES, MARGIN).map((x) => `M${x} ${MARGIN}V${LANDSCAPE_HEIGHT - MARGIN}`),
-  ...lines(DARK_RANKS, MARGIN).map((y) => `M${MARGIN} ${y}H${LANDSCAPE_WIDTH - MARGIN}`),
+const GRID = [
+  ...lines(DARK_FILES, MARGIN).map((x) => `M${x} ${MARGIN}V${BOTTOM}`),
+  ...lines(DARK_RANKS, MARGIN).map((y) => `M${MARGIN} ${y}H${RIGHT}`),
   `M${MARGIN + 3 * CELL} ${MARGIN + CELL}L${MARGIN + 5 * CELL} ${MARGIN + 3 * CELL}`,
   `M${MARGIN + 5 * CELL} ${MARGIN + CELL}L${MARGIN + 3 * CELL} ${MARGIN + 3 * CELL}`,
 ].join('');
 
-/** Portrait 4x8 grid (rotated 90 degrees clockwise for big thumb-friendly mobile cells). */
-const PORTRAIT_GRID = [
-  ...lines(DARK_RANKS, MARGIN).map((x) => `M${x} ${MARGIN}V${PORTRAIT_HEIGHT - MARGIN}`),
-  ...lines(DARK_FILES, MARGIN).map((y) => `M${MARGIN} ${y}H${PORTRAIT_WIDTH - MARGIN}`),
-  `M${MARGIN + CELL} ${MARGIN + 3 * CELL}L${MARGIN + 3 * CELL} ${MARGIN + 5 * CELL}`,
-  `M${MARGIN + 3 * CELL} ${MARGIN + 3 * CELL}L${MARGIN + CELL} ${MARGIN + 5 * CELL}`,
-].join('');
-
-function centerOfSquare(square: number, portrait: boolean): Point {
-  const file = square % DARK_FILES;
-  const rank = Math.floor(square / DARK_FILES);
-  if (portrait) {
-    return {
-      x: MARGIN + (DARK_RANKS - 1 - rank + 0.5) * CELL,
-      y: MARGIN + (file + 0.5) * CELL,
-    };
-  }
-  return {
-    x: MARGIN + (file + 0.5) * CELL,
-    y: MARGIN + (DARK_RANKS - rank - 0.5) * CELL,
-  };
-}
+const centerOf = (square: number): Point => ({
+  x: MARGIN + ((square % DARK_FILES) + 0.5) * CELL,
+  y: MARGIN + (DARK_RANKS - Math.floor(square / DARK_FILES) - 0.5) * CELL,
+});
 
 /** Maps a point in dark-board SVG units to its square index, or null outside the grid. */
-export function pointToDarkSquare({ x, y }: Point, portrait = false): number | null {
-  const right = (portrait ? PORTRAIT_WIDTH : LANDSCAPE_WIDTH) - MARGIN;
-  const bottom = (portrait ? PORTRAIT_HEIGHT : LANDSCAPE_HEIGHT) - MARGIN;
-  if (x < MARGIN || x >= right || y < MARGIN || y >= bottom) return null;
-  if (portrait) {
-    const col = Math.floor((x - MARGIN) / CELL);
-    const row = Math.floor((y - MARGIN) / CELL);
-    const rank = DARK_RANKS - 1 - col;
-    const file = row;
-    return rank * DARK_FILES + file;
-  }
+export function pointToDarkSquare({ x, y }: Point): number | null {
+  if (x < MARGIN || x >= RIGHT || y < MARGIN || y >= BOTTOM) return null;
   const file = Math.floor((x - MARGIN) / CELL);
   const rank = DARK_RANKS - 1 - Math.floor((y - MARGIN) / CELL);
   return rank * DARK_FILES + file;
-}
-
-function usePortraitBoard(): boolean {
-  const [portrait, setPortrait] = useState(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia(PORTRAIT_QUERY).matches
-      : false,
-  );
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const media = window.matchMedia(PORTRAIT_QUERY);
-    const sync = () => setPortrait(media.matches);
-    sync();
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
-  return portrait;
 }
 
 interface TrackedCell {
@@ -131,18 +86,11 @@ export interface DarkBoardProps {
   readonly onSelect?: () => void;
 }
 
-/** Half a board of 32 squares. Adapts to portrait 4x8 on phones for large, crisp touch targets. */
+/** Half a board of 32 squares laid out horizontally (8x4) for landscape play. */
 export function DarkBoard({
   game, controls, bottomColor = null, announcement, confirmMoves = false, onRequest, onSelect,
 }: DarkBoardProps) {
   const { position } = game;
-  const portrait = usePortraitBoard();
-  const width = portrait ? PORTRAIT_WIDTH : LANDSCAPE_WIDTH;
-  const height = portrait ? PORTRAIT_HEIGHT : LANDSCAPE_HEIGHT;
-  const grid = portrait ? PORTRAIT_GRID : LANDSCAPE_GRID;
-  const frameWidth = (portrait ? DARK_RANKS : DARK_FILES) * CELL;
-  const frameHeight = (portrait ? DARK_FILES : DARK_RANKS) * CELL;
-  const centerOf = (square: number) => centerOfSquare(square, portrait);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const [selection, setSelection] = useState<{ square: number; position: DarkGame['position'] } | null>(null);
@@ -196,9 +144,9 @@ export function DarkBoard({
 
   const { dragged, startPress, isClickSuppressed } = usePieceDrag({
     svgRef,
-    viewWidth: width,
-    viewHeight: height,
-    pointToSquare: (point) => pointToDarkSquare(point, portrait),
+    viewWidth: WIDTH,
+    viewHeight: HEIGHT,
+    pointToSquare: pointToDarkSquare,
     resolveDrop: (from, point, exactSquare) =>
       resolveTargetSquare({
         point,
@@ -224,7 +172,7 @@ export function DarkBoard({
     setPressedSquare(null);
     if (isClickSuppressed()) return;
     if (selected !== null) {
-      const point = clientToSvgPoint(svgRef.current, event.clientX, event.clientY, width, height);
+      const point = clientToSvgPoint(svgRef.current, event.clientX, event.clientY, WIDTH, HEIGHT);
       const resolved = resolveTargetSquare({
         point,
         exactSquare: square,
@@ -265,21 +213,21 @@ export function DarkBoard({
   const topCaptor = opponentOf(bottomCaptor);
 
   return (
-    <div className={`board-arena board-arena-dark${portrait ? ' is-portrait' : ''}`}>
+    <div className="board-arena board-arena-dark">
       <CapturedTray captor={topCaptor} pieces={captured[topCaptor]} slot="top" />
       <svg
         ref={svgRef}
         className={`board${justCapturedSquare !== null ? ' is-capturing' : ''}`}
-        viewBox={`0 0 ${width} ${height}`}
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         role="group"
         aria-label="棋盤"
       >
         <PieceDefs />
         <WoodSurface
-          width={width}
-          height={height}
-          grid={grid}
-          frame={{ x: MARGIN, y: MARGIN, width: frameWidth, height: frameHeight }}
+          width={WIDTH}
+          height={HEIGHT}
+          grid={GRID}
+          frame={{ x: MARGIN, y: MARGIN, width: DARK_FILES * CELL, height: DARK_RANKS * CELL }}
         />
 
         {lastSquares.map((square) => {
@@ -393,7 +341,7 @@ export function DarkBoard({
         })}
 
         {announcement && (
-          <text className="river announcement" x={width / 2} y={height / 2} aria-hidden="true">{announcement}</text>
+          <text className="river announcement" x={WIDTH / 2} y={HEIGHT / 2} aria-hidden="true">{announcement}</text>
         )}
 
         {position.board.map((_, square) => {

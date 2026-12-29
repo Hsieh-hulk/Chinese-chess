@@ -124,11 +124,92 @@ ol {
   flex-shrink: 0;
 }
 
-/* Dark chess: landscape 8x4 on wide screens, tall portrait 4x8 on phones. */
+/* Dark chess: horizontal 8x4 board optimized for landscape play. */
 
 .match-dark {
   --board-ratio: 552 / 288;
   --tray-width: 84px;
+}
+
+/* Rotate-to-landscape prompt shown on portrait touch devices. */
+
+.rotate-prompt {
+  display: none;
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+  .rotate-prompt {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    padding:
+      max(24px, env(safe-area-inset-top))
+      max(24px, env(safe-area-inset-right))
+      max(24px, env(safe-area-inset-bottom))
+      max(24px, env(safe-area-inset-left));
+    background:
+      radial-gradient(ellipse 85% 60% at 50% 35%, rgb(138 82 38 / 36%) 0%, transparent 72%),
+      linear-gradient(180deg, #3c2314 0%, #26160d 55%, #170c06 100%);
+  }
+
+  .rotate-prompt-card {
+    display: grid;
+    gap: 12px;
+    justify-items: center;
+    width: 100%;
+    max-width: 340px;
+    padding: 28px 24px;
+    border: 1.5px solid var(--panel-border-bright);
+    border-radius: 16px;
+    background: linear-gradient(180deg, #3f2515 0%, #2a180d 100%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 232 184 / 16%),
+      0 18px 42px rgb(0 0 0 / 56%);
+    text-align: center;
+  }
+
+  .rotate-prompt-icon {
+    width: 72px;
+    height: 72px;
+    color: var(--gold);
+    animation: rotate-hint 2.4s ease-in-out infinite;
+  }
+
+  .rotate-prompt-card h2 {
+    margin: 0;
+    color: #fcecd0;
+    font-family: var(--kai);
+    font-size: 1.55rem;
+    line-height: 1.25;
+    letter-spacing: 0.06em;
+  }
+
+  .rotate-prompt-card p {
+    margin: 0;
+    color: var(--ink);
+    font-size: 0.94rem;
+  }
+
+  .rotate-prompt-tip {
+    color: var(--muted);
+    font-size: 0.84rem;
+  }
+}
+
+@keyframes rotate-hint {
+  0%,
+  20% {
+    transform: rotate(0deg);
+  }
+  55%,
+  80% {
+    transform: rotate(-90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
 }
 
 /* Board arena and captured-piece trays */
@@ -148,16 +229,6 @@ ol {
 .board-arena > .board {
   grid-area: board;
   width: min(100%, (100dvh - 16px) * (var(--board-ratio)));
-}
-
-/* Portrait phone dark chess: 4x8 vertical board sized so HUD + controls stay in 100dvh. */
-.board-arena-dark.is-portrait {
-  --board-ratio: 288 / 552;
-  gap: 3px;
-}
-
-.board-arena-dark.is-portrait > .board {
-  width: min(100%, max(160px, (100dvh - 365px) * (288 / 552)));
 }
 
 .captured-slot-top {
@@ -255,93 +326,170 @@ ol {
   color: var(--black);
 }
 
-/* Portrait phone compact layout so entire game + controls fit cleanly on iPhone screens. */
-@media (max-width: 640px) and (orientation: portrait) {
+/* Landscape phone cockpit layout: full-bleed 8x4 dark chess board with compact right HUD. */
+@media (orientation: landscape) and (max-height: 559px) and (min-width: 560px) {
   .match-dark {
-    gap: 3px;
-    padding-top: max(4px, env(safe-area-inset-top));
-    padding-bottom: max(4px, env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(196px, 26vw, 248px);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    column-gap: 10px;
+    row-gap: 4px;
+    max-width: none;
+    height: 100dvh;
+    overflow: hidden;
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
   }
 
-  .match-dark h1 {
-    font-size: 1.1rem;
+  .match-dark > * {
+    grid-column: 2;
+  }
+
+  .match-dark > .board-arena,
+  .match-dark > .board-frame {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    align-self: center;
+    width: 100%;
+  }
+
+  .match-dark > .board-arena > .board {
+    width: min(100%, (100dvh - 82px) * (552 / 288));
   }
 
   .match-dark .captured-tray {
     min-height: 26px;
-    padding: 2px 6px;
+    padding: 2px 8px;
   }
 
   .match-dark .captured-token {
-    width: 21px;
-    height: 21px;
-    font-size: 0.8rem;
+    width: 22px;
+    height: 22px;
+    font-size: 0.82rem;
+  }
+
+  .match-dark h1 {
+    grid-row: 1;
+    padding-inline: 2px;
+    font-size: 1.05rem;
+  }
+
+  .match-dark > .player:nth-of-type(1) {
+    grid-row: 2;
+  }
+
+  .match-dark > .record {
+    grid-row: 3;
+    gap: 2px;
+    padding: 5px 8px;
+    overflow: hidden;
+  }
+
+  .match-dark > .player ~ .player {
+    grid-row: 4;
+  }
+
+  .match-dark > .actions {
+    grid-row: 5;
+    gap: 4px;
   }
 
   .match-dark .player {
-    padding: 3px 10px;
+    column-gap: 8px;
+    padding: 4px 8px;
   }
 
   .match-dark .player-seal {
     width: 28px;
     height: 28px;
-    font-size: 1rem;
+    font-size: 0.98rem;
   }
 
   .match-dark .player-name {
-    font-size: 0.88rem;
+    font-size: 0.86rem;
   }
 
   .match-dark .player-note {
-    font-size: 0.74rem;
-  }
-
-  .match-dark .record {
-    padding: 4px 10px;
-    gap: 2px;
+    font-size: 0.72rem;
   }
 
   .match-dark .status {
-    font-size: 0.84rem;
+    font-size: 0.8rem;
   }
 
   .match-dark .status-note {
-    display: inline;
-    margin-left: 8px;
-    font-size: 0.76rem;
+    font-size: 0.72rem;
   }
 
   .match-dark .moves ol {
-    max-height: 2rem;
-    font-size: 0.82rem;
-  }
-
-  .match-dark .actions {
-    gap: 5px;
+    flex: 1;
+    max-height: none;
+    font-size: 0.78rem;
   }
 
   .match-dark .actions button {
-    flex: 1 1 auto;
-    padding: 4px 8px;
-    font-size: 0.84rem;
+    flex: 1 1 46%;
+    min-height: 44px;
+    padding: 4px 6px;
+    font-size: 0.78rem;
+  }
+
+  .match-dark .actions button:first-child {
+    flex-basis: 100%;
+  }
+
+  .home {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    max-width: 920px;
+    padding-block: 12px;
+  }
+
+  .home h1,
+  .home > .button.is-primary,
+  .home > .room-terms,
+  .home > .actions {
+    grid-column: 1 / -1;
+  }
+
+  .home h1 {
+    font-size: 2rem;
+  }
+
+  .home section {
+    gap: 10px;
+    padding: 14px 16px;
+  }
+
+  .page {
+    gap: 12px;
+    max-width: 680px;
+    padding-block: 12px;
+  }
+
+  .page h1 {
+    font-size: 1.65rem;
   }
 }
 
-/* Landscape / tablet screens: flanking vertical wooden trays. */
+/* Landscape / tablet screens: flanking vertical wooden trays for full-size xiangqi only. */
 @media (min-width: 560px) {
-  .board-arena:not(.is-portrait) {
+  .board-arena-xiangqi {
     grid-template-columns: var(--tray-width) minmax(0, 1fr) var(--tray-width);
     grid-template-areas: 'top board bottom';
     align-items: stretch;
     gap: 8px;
   }
 
-  .board-arena:not(.is-portrait) > .board {
+  .board-arena-xiangqi > .board {
     width: 100%;
     max-height: calc(100dvh - 16px);
   }
 
-  .board-arena:not(.is-portrait) .captured-tray {
+  .board-arena-xiangqi .captured-tray {
     flex-direction: column;
     justify-content: flex-start;
     align-items: center;
@@ -351,7 +499,7 @@ ol {
     overflow: hidden;
   }
 
-  .board-arena:not(.is-portrait) .captured-header {
+  .board-arena-xiangqi .captured-header {
     flex-direction: column;
     gap: 3px;
     padding-bottom: 6px;
@@ -359,7 +507,7 @@ ol {
     border-bottom: 1px solid rgb(207 160 88 / 26%);
   }
 
-  .board-arena:not(.is-portrait) .captured-pieces {
+  .board-arena-xiangqi .captured-pieces {
     display: grid;
     grid-template-columns: repeat(2, 32px);
     align-content: start;
@@ -370,7 +518,7 @@ ol {
     max-height: 100%;
   }
 
-  .board-arena:not(.is-portrait) .captured-token {
+  .board-arena-xiangqi .captured-token {
     width: 32px;
     height: 32px;
     font-size: 1.05rem;
@@ -394,37 +542,44 @@ ol {
   }
 
   .match-dark {
-    --tray-width: 108px;
-    /* Half-height board: keep side panel compact and centered. */
-    height: min(100dvh, 720px);
+    --tray-width: 0px;
+    --tray-reserve: 0px;
+    --board-height: min(100dvh - 148px, (94vw - 340px) / (var(--board-ratio)), 520px);
+    /* Half-height board: keep side panel compact and centered with horizontal trays. */
+    height: min(100dvh, 760px);
   }
 
-  .captured-tray {
+  .board-arena-xiangqi .captured-tray {
     padding: 10px 6px;
     gap: 8px;
   }
 
-  .captured-header {
+  .board-arena-xiangqi .captured-header {
     font-family: var(--kai);
     font-size: 0.95rem;
     padding-bottom: 8px;
   }
 
-  .captured-count {
+  .board-arena-xiangqi .captured-count {
     min-width: 22px;
     height: 22px;
     font-size: 0.85rem;
   }
 
+  .board-arena-dark .captured-tray {
+    flex-direction: row;
+    min-height: 36px;
+    padding: 5px 10px;
+  }
+
   .board-arena-dark .captured-pieces {
-    grid-template-columns: repeat(2, 42px);
-    gap: 6px;
+    gap: 5px;
   }
 
   .board-arena-dark .captured-token {
-    width: 42px;
-    height: 42px;
-    font-size: 1.4rem;
+    width: 30px;
+    height: 30px;
+    font-size: 1.05rem;
   }
 
   .board-arena-xiangqi .captured-pieces {
@@ -1730,6 +1885,7 @@ button.is-primary:hover:not(:disabled),
   .flip-ring,
   .capture-ring,
   .capture-ring-inner,
+  .rotate-prompt-icon,
   .announcement {
     animation: none;
   }

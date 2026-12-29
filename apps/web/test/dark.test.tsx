@@ -184,14 +184,33 @@ describe('on one device', () => {
     expect(document.querySelector('.capture-burst')).toBeTruthy();
   });
 
-  test('maps portrait 4x8 dark board coordinates accurately', () => {
-    // Portrait rotates 90 degrees clockwise: col = 3 - rank, row = file.
-    expect(pointToDarkSquare({ x: 12 + 0.5 * 66, y: 12 + 0.5 * 66 }, true)).toBe(3 * 8 + 0); // a3 (rank 3, file 0)
-    expect(pointToDarkSquare({ x: 12 + 3.5 * 66, y: 12 + 7.5 * 66 }, true)).toBe(0 * 8 + 7); // h0 (rank 0, file 7)
-    expect(pointToDarkSquare({ x: 5, y: 50 }, true)).toBeNull();
-    expect(pointToDarkSquare({ x: 288, y: 50 }, true)).toBeNull();
+  test('maps horizontal 8x4 dark board coordinates accurately', () => {
+    // a3 (rank 3, file 0) sits at top-left; h0 (rank 0, file 7) sits at bottom-right.
+    expect(pointToDarkSquare({ x: 12 + 0.5 * 66, y: 12 + 0.5 * 66 })).toBe(3 * 8 + 0);
+    expect(pointToDarkSquare({ x: 12 + 7.5 * 66, y: 12 + 3.5 * 66 })).toBe(0 * 8 + 7);
+    expect(pointToDarkSquare({ x: 5, y: 50 })).toBeNull();
+    expect(pointToDarkSquare({ x: 552, y: 50 })).toBeNull();
     // Ensure DarkBoard import is referenced.
     expect(DarkBoard).toBeTypeOf('function');
+  });
+
+  test('renders rotate prompt on single-player dark routes only', async () => {
+    await open('/dark');
+    expect(screen.getByRole('heading', { name: '請將裝置轉為橫向' })).toBeTruthy();
+    cleanup();
+
+    await open('/dark/computer');
+    expect(screen.getByRole('heading', { name: '請將裝置轉為橫向' })).toBeTruthy();
+    cleanup();
+
+    await open('/local');
+    expect(screen.queryByRole('heading', { name: '請將裝置轉為橫向' })).toBeNull();
+    cleanup();
+
+    await open('/room/884920', {
+      'room:join': () => ({ ok: true, room: snapshot({ variant: 'dark' }) }),
+    });
+    expect(screen.queryByRole('heading', { name: '請將裝置轉為橫向' })).toBeNull();
   });
 
   test('a whole game can be played to its end', () => {

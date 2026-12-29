@@ -12,6 +12,7 @@ import { Replay } from './pages/Replay.tsx';
 import { Watch } from './pages/Watch.tsx';
 import { WatchList } from './pages/WatchList.tsx';
 import { HashRouting, useRoute } from './router.tsx';
+import { RotatePrompt } from './RotatePrompt.tsx';
 import { STATIC_ONLY } from './site.ts';
 import type { Cue } from './sound/cues.ts';
 
@@ -48,5 +49,11 @@ export function App({ connection, playCue, staticOnly = STATIC_ONLY }: AppProps)
         return <Home connection={connection} staticOnly={staticOnly} />;
     }
   };
-  return <HashRouting.Provider value={staticOnly}>{renderPage()}</HashRouting.Provider>;
+  const showRotatePrompt = staticOnly || route.page === 'dark' || route.page === 'dark-computer';
+  return (
+    <HashRouting.Provider value={staticOnly}>
+      {renderPage()}
+      {showRotatePrompt && <RotatePrompt />}
+    </HashRouting.Provider>
+  );
 }

@@ -48,10 +48,19 @@ async function startOnline(browser: Browser, isMobile: boolean) {
   return { first, second, visitor, link };
 }
 
-test('a whole game on one device, starting from the lobby', async ({ page }) => {
+test('a whole game on one device, starting from the lobby', async ({ page, isMobile }) => {
   test.setTimeout(120_000);
   await page.goto('/');
   await page.getByRole('link', { name: '同一台裝置玩暗棋' }).click();
+  if (isMobile) {
+    const prompt = page.getByRole('heading', { name: '請將裝置轉為橫向' });
+    await expect(prompt).toBeVisible();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(prompt).toBeHidden();
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    await expect(page.getByRole('group', { name: '棋盤' })).toBeInViewport({ ratio: 1 });
+    for (const control of await page.locator('.actions button:visible').all()) await expect(control).toBeInViewport({ ratio: 1 });
+  }
   await expect(facedown(page)).toHaveCount(32);
   await expect(page.locator('.square-names')).toHaveCount(0);
   await expect(page.getByRole('complementary', { name: '紅方吃子' })).toBeVisible();
@@ -67,12 +76,23 @@ test('a whole game on one device, starting from the lobby', async ({ page }) => 
   await expect(facedown(page)).toHaveCount(32);
 });
 
-test('the computer answers in dark chess', async ({ page }) => {
+test('the computer answers in dark chess', async ({ page, isMobile }) => {
   const errors: string[] = [];
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   await page.goto('/dark/computer');
+  if (isMobile) {
+    const prompt = page.getByRole('heading', { name: '請將裝置轉為橫向' });
+    await expect(prompt).toBeVisible();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(prompt).toBeHidden();
+  }
   await page.getByText('困難', { exact: true }).click();
   await page.getByRole('button', { name: '開始對弈' }).click();
+  if (isMobile) {
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    await expect(page.getByRole('group', { name: '棋盤' })).toBeInViewport({ ratio: 1 });
+    for (const control of await page.locator('.actions button:visible').all()) await expect(control).toBeInViewport({ ratio: 1 });
+  }
   for (const ply of [2, 4, 6]) {
     await playTurn(page);
     await expect(status(page)).toContainText('輪到你走棋', { timeout: 10_000 });

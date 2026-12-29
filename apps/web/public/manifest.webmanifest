@@ -1,11 +1,11 @@
 {
   "name": "暗棋・象棋",
   "short_name": "暗棋象棋",
-  "description": "單機與雙人象棋、台灣暗棋，支援手機直向大棋盤與流暢觸控對弈。",
+  "description": "單機與雙人象棋、台灣暗棋，支援橫向大棋盤與流暢觸控對弈。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#26160d",
   "theme_color": "#26160d",
   "icons": [
