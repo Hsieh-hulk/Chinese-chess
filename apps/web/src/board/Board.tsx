@@ -16,6 +16,7 @@ import { usePieceDrag } from './usePieceDrag.ts';
 const PIECE_RADIUS = CELL * 0.44;
 const HINT_ZONE_RADIUS = CELL * 0.36;
 const SNAP_FACTOR = 0.62;
+const TOUCH_DRAG_LIFT = 26;
 
 export interface BoardProps {
   readonly game: Game;
@@ -29,12 +30,13 @@ export interface BoardProps {
   /** Asks for a second tap on the target before a move is played. */
   readonly confirmMoves?: boolean;
   readonly onMove: (move: Move) => void;
+  readonly onSelect?: () => void;
 }
 
 const RIVER_Y = (rowY(4) + rowY(5)) / 2;
 
 export function Board({
-  game, flipped, controls, announcement, isOver = game.result !== null, confirmMoves = false, onMove,
+  game, flipped, controls, announcement, isOver = game.result !== null, confirmMoves = false, onMove, onSelect,
 }: BoardProps) {
   const { position } = game;
   const svgRef = useRef<SVGSVGElement>(null);
@@ -62,6 +64,7 @@ export function Board({
   const select = (square: number | null) => {
     setProposal(null);
     setSelection(square === null ? null : { square, position });
+    if (square !== null) onSelect?.();
   };
 
   const submit = (move: Move) => {
@@ -189,10 +192,25 @@ export function Board({
           );
         })}
 
+        {selected !== null && !dragged && (
+          <circle
+            className="selection-halo"
+            cx={squareToPoint(selected, flipped).x}
+            cy={squareToPoint(selected, flipped).y}
+            r={PIECE_RADIUS + 4}
+            aria-hidden="true"
+          />
+        )}
+
         {drawOrder.map(({ id, piece, square }) => {
           const isDragged = dragged?.from === square;
           const isProposed = square === selected && proposed !== null;
-          const { x, y } = isDragged ? dragged.point : squareToPoint(isProposed ? proposed : square, flipped);
+          const { x, y } = isDragged
+            ? {
+                x: dragged.point.x,
+                y: dragged.isTouch ? Math.max(PIECE_RADIUS, dragged.point.y - TOUCH_DRAG_LIFT) : dragged.point.y,
+              }
+            : squareToPoint(isProposed ? proposed : square, flipped);
           const state = isDragged ? ' is-dragged' : isProposed ? ' is-proposed' : square === selected ? ' is-selected' : '';
           return (
             <g

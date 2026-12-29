@@ -2,6 +2,7 @@ import type { Cue } from './cues.ts';
 
 interface Tone {
   readonly frequency: number;
+  readonly endFrequency?: number;
   readonly gain: number;
   /** Seconds until the tone has died away. */
   readonly decay: number;
@@ -9,30 +10,75 @@ interface Tone {
   readonly wave?: OscillatorType;
 }
 
-const KNOCK: readonly Tone[] = [
-  { frequency: 190, gain: 0.5, decay: 0.09 },
-  { frequency: 820, gain: 0.16, decay: 0.035, wave: 'triangle' },
+interface ClickBurst {
+  readonly filterFreq: number;
+  readonly q: number;
+  readonly gain: number;
+  readonly duration: number;
+  readonly delay?: number;
+}
+
+interface CueRecipe {
+  readonly tones: readonly Tone[];
+  readonly clicks?: readonly ClickBurst[];
+}
+
+const WOOD_KNOCK: readonly Tone[] = [
+  { frequency: 210, endFrequency: 125, gain: 0.46, decay: 0.085 },
+  { frequency: 880, endFrequency: 520, gain: 0.16, decay: 0.032, wave: 'triangle' },
 ];
 
-/** Wood on stone for moves, a struck brass bowl for check and the end of the game. */
-const CUES: Readonly<Record<Cue, readonly Tone[]>> = {
-  move: KNOCK,
-  capture: [
-    { frequency: 120, gain: 0.7, decay: 0.14 },
-    { frequency: 640, gain: 0.25, decay: 0.05, wave: 'triangle' },
-    { frequency: 230, gain: 0.35, decay: 0.08, delay: 0.06 },
-  ],
-  check: [
-    ...KNOCK,
-    { frequency: 523, gain: 0.28, decay: 0.7, delay: 0.05 },
-    { frequency: 1411, gain: 0.1, decay: 0.45, delay: 0.05 },
-  ],
-  end: [
-    ...KNOCK,
-    { frequency: 262, gain: 0.35, decay: 1.6, delay: 0.08 },
-    { frequency: 707, gain: 0.14, decay: 1.1, delay: 0.08 },
-    { frequency: 392, gain: 0.25, decay: 1.8, delay: 0.42 },
-  ],
+/** Crisp wooden taps, flips, heavy capture clacks, and warm chimes for check/end. */
+const CUES: Readonly<Record<Cue, CueRecipe>> = {
+  select: {
+    tones: [
+      { frequency: 640, endFrequency: 460, gain: 0.14, decay: 0.028, wave: 'triangle' },
+    ],
+    clicks: [{ filterFreq: 2200, q: 2.2, gain: 0.12, duration: 0.016 }],
+  },
+  flip: {
+    tones: [
+      { frequency: 520, endFrequency: 340, gain: 0.22, decay: 0.035, wave: 'triangle' },
+      { frequency: 310, endFrequency: 170, gain: 0.42, decay: 0.072, delay: 0.036 },
+      { frequency: 1120, endFrequency: 680, gain: 0.18, decay: 0.028, delay: 0.036, wave: 'triangle' },
+    ],
+    clicks: [
+      { filterFreq: 2600, q: 1.8, gain: 0.18, duration: 0.018 },
+      { filterFreq: 1900, q: 2.0, gain: 0.34, duration: 0.024, delay: 0.036 },
+    ],
+  },
+  move: {
+    tones: WOOD_KNOCK,
+    clicks: [{ filterFreq: 1650, q: 1.6, gain: 0.3, duration: 0.024 }],
+  },
+  capture: {
+    tones: [
+      { frequency: 145, endFrequency: 78, gain: 0.68, decay: 0.13 },
+      { frequency: 740, endFrequency: 380, gain: 0.28, decay: 0.045, wave: 'triangle' },
+      { frequency: 260, endFrequency: 140, gain: 0.38, decay: 0.075, delay: 0.048 },
+    ],
+    clicks: [
+      { filterFreq: 1300, q: 1.4, gain: 0.46, duration: 0.03 },
+      { filterFreq: 2400, q: 2.0, gain: 0.26, duration: 0.02, delay: 0.048 },
+    ],
+  },
+  check: {
+    tones: [
+      ...WOOD_KNOCK,
+      { frequency: 523, gain: 0.26, decay: 0.65, delay: 0.05 },
+      { frequency: 1411, gain: 0.1, decay: 0.42, delay: 0.05 },
+    ],
+    clicks: [{ filterFreq: 1650, q: 1.6, gain: 0.3, duration: 0.024 }],
+  },
+  end: {
+    tones: [
+      ...WOOD_KNOCK,
+      { frequency: 392, gain: 0.28, decay: 0.9, delay: 0.07 },
+      { frequency: 523, gain: 0.26, decay: 1.1, delay: 0.22 },
+      { frequency: 659, gain: 0.24, decay: 1.4, delay: 0.38 },
+    ],
+    clicks: [{ filterFreq: 1650, q: 1.6, gain: 0.3, duration: 0.024 }],
+  },
 };
 
 const SILENCE = 0.0001;
@@ -43,11 +89,44 @@ function playTone(context: AudioContext, tone: Tone): void {
   const volume = context.createGain();
   oscillator.type = tone.wave ?? 'sine';
   oscillator.frequency.setValueAtTime(tone.frequency, start);
+  if (tone.endFrequency !== undefined) {
+    oscillator.frequency.exponentialRampToValueAtTime(tone.endFrequency, start + tone.decay);
+  }
   volume.gain.setValueAtTime(tone.gain, start);
   volume.gain.exponentialRampToValueAtTime(SILENCE, start + tone.decay);
   oscillator.connect(volume).connect(context.destination);
   oscillator.start(start);
   oscillator.stop(start + tone.decay);
+}
+
+function playClick(context: AudioContext, click: ClickBurst): void {
+  if (
+    typeof context.createBuffer !== 'function' ||
+    typeof context.createBufferSource !== 'function' ||
+    typeof context.createBiquadFilter !== 'function'
+  ) {
+    return;
+  }
+  const sampleRate = context.sampleRate || 44100;
+  const length = Math.max(1, Math.floor(sampleRate * click.duration));
+  const buffer = context.createBuffer(1, length, sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    const envelope = 1 - i / length;
+    data[i] = (Math.random() * 2 - 1) * envelope * envelope;
+  }
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  const filter = context.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = click.filterFreq;
+  filter.Q.value = click.q;
+  const gain = context.createGain();
+  const start = context.currentTime + (click.delay ?? 0);
+  gain.gain.setValueAtTime(click.gain, start);
+  gain.gain.exponentialRampToValueAtTime(SILENCE, start + click.duration);
+  source.connect(filter).connect(gain).connect(context.destination);
+  source.start(start);
 }
 
 /** The audio context is created on first use, since browsers only allow it after a gesture. */
@@ -58,6 +137,10 @@ export function createCuePlayer(createContext: () => AudioContext = () => new Au
     if (context.state === 'suspended') {
       context.resume().catch((error: unknown) => console.warn('Sound is unavailable', error));
     }
-    for (const tone of CUES[cue]) playTone(context, tone);
+    const recipe = CUES[cue];
+    for (const tone of recipe.tones) playTone(context, tone);
+    if (recipe.clicks) {
+      for (const click of recipe.clicks) playClick(context, click);
+    }
   };
 }

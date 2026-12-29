@@ -11,12 +11,14 @@ interface Press {
   readonly from: number;
   readonly start: Point;
   readonly threshold: number;
+  readonly isTouch: boolean;
 }
 
 export interface DragState {
   readonly from: number;
   readonly point: Point;
   readonly target: number | null;
+  readonly isTouch: boolean;
 }
 
 interface PieceDragOptions {
@@ -82,7 +84,7 @@ export function usePieceDrag({
       isDragging.current = true;
       onDragStart(active.from);
     }
-    setDragged({ from: active.from, point, target: resolveTarget(active.from, point) });
+    setDragged({ from: active.from, point, target: resolveTarget(active.from, point), isTouch: active.isTouch });
   });
 
   const handleUp = useEffectEvent((event: PointerEvent) => {
@@ -131,8 +133,9 @@ export function usePieceDrag({
     if (!event.isPrimary || event.button !== 0) return;
     reset();
     if (canDrag(square)) {
-      const threshold = event.pointerType === 'touch' ? DRAG_THRESHOLD_TOUCH : DRAG_THRESHOLD_MOUSE;
-      press.current = { pointerId: event.pointerId, from: square, start: toBoardPoint(event), threshold };
+      const isTouch = event.pointerType === 'touch';
+      const threshold = isTouch ? DRAG_THRESHOLD_TOUCH : DRAG_THRESHOLD_MOUSE;
+      press.current = { pointerId: event.pointerId, from: square, start: toBoardPoint(event), threshold, isTouch };
     }
   };
 

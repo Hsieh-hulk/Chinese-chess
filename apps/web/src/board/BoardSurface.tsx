@@ -122,25 +122,25 @@ export const PieceDefs = memo(function PieceDefs() {
         <path d="M30 0 C27 36, 34 86, 30 120" fill="none" stroke="#855825" strokeWidth="0.85" strokeOpacity="0.12" />
         <path d="M39 0 C42 44, 36 80, 39 120" fill="none" stroke="#855825" strokeWidth="1" strokeOpacity="0.08" />
       </pattern>
-      <radialGradient id="piece-wood-face" cx="35%" cy="28%" r="72%">
-        <stop offset="0%" stopColor="#f8e8c6" />
-        <stop offset="58%" stopColor="#ebd09a" />
-        <stop offset="100%" stopColor="#c89a56" />
+      <radialGradient id="piece-wood-face" cx="34%" cy="26%" r="74%">
+        <stop offset="0%" stopColor="#fff7e6" />
+        <stop offset="56%" stopColor="#f2daa8" />
+        <stop offset="100%" stopColor="#c8944a" />
       </radialGradient>
-      <radialGradient id="piece-wood-inner" cx="36%" cy="30%" r="70%">
-        <stop offset="0%" stopColor="#f5e2ba" />
-        <stop offset="62%" stopColor="#e9ca8f" />
-        <stop offset="100%" stopColor="#dbb16b" />
+      <radialGradient id="piece-wood-inner" cx="36%" cy="28%" r="70%">
+        <stop offset="0%" stopColor="#fff3d9" />
+        <stop offset="64%" stopColor="#eed29a" />
+        <stop offset="100%" stopColor="#d8aa62" />
       </radialGradient>
-      <radialGradient id="piece-wood-back" cx="35%" cy="28%" r="72%">
-        <stop offset="0%" stopColor="#f1daa8" />
-        <stop offset="58%" stopColor="#e2bf80" />
-        <stop offset="100%" stopColor="#bf8e4a" />
+      <radialGradient id="piece-wood-back" cx="34%" cy="26%" r="74%">
+        <stop offset="0%" stopColor="#4f7c58" />
+        <stop offset="58%" stopColor="#2f5638" />
+        <stop offset="100%" stopColor="#1b3622" />
       </radialGradient>
-      <radialGradient id="piece-wood-back-inner" cx="36%" cy="30%" r="70%">
-        <stop offset="0%" stopColor="#edd49e" />
-        <stop offset="62%" stopColor="#ddb875" />
-        <stop offset="100%" stopColor="#caa058" />
+      <radialGradient id="piece-wood-back-inner" cx="36%" cy="28%" r="70%">
+        <stop offset="0%" stopColor="#3e6a47" />
+        <stop offset="62%" stopColor="#284c31" />
+        <stop offset="100%" stopColor="#1c3823" />
       </radialGradient>
     </defs>
   );
@@ -151,13 +151,14 @@ interface WoodPieceProps {
   readonly glyph?: string;
 }
 
-/** Turned pale-wood piece with single carved wood groove and grounded contact shadow. */
+/** Turned 3D wooden piece with tangible rim thickness, carved groove, and grounded contact shadow. */
 export function WoodPiece({ radius, glyph }: WoodPieceProps) {
   const star = radius * 0.34;
   const square = star * 0.72;
   return (
-    <>
-      <circle className="piece-shadow" r={radius} cx={1.8} cy={3.2} />
+    <g className="piece-visual">
+      <circle className="piece-shadow" r={radius} cx={1.6} cy={4.6} />
+      <circle className="piece-rim" r={radius} cy={2.6} />
       <circle className="piece-body" r={radius} />
       <circle className="piece-grain" r={radius - 1} />
       <circle className="piece-bevel" r={radius - 1.8} />
@@ -171,15 +172,15 @@ export function WoodPiece({ radius, glyph }: WoodPieceProps) {
       ) : (
         <>
           <circle className="piece-back-face" r={radius * 0.77} />
-          <circle className="piece-back-medallion" r={radius * 0.46} />
+          <circle className="piece-back-medallion" r={radius * 0.48} />
           <path
             className="piece-back-emblem"
             d={`M${-square} ${-square}H${square}V${square}H${-square}Z M0 ${-star}L${star} 0L0 ${star}L${-star} 0Z`}
           />
-          <circle className="piece-back-dot" r={radius * 0.08} />
+          <circle className="piece-back-dot" r={radius * 0.09} />
         </>
       )}
-    </>
+    </g>
   );
 }
 

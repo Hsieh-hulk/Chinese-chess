@@ -1,10 +1,14 @@
 import type { Piece } from '@xiangqi/rules';
 
-export type Cue = 'move' | 'capture' | 'check' | 'end';
+export type Cue = 'select' | 'flip' | 'move' | 'capture' | 'check' | 'end';
 
 /** What the sounds depend on, in either kind of game. */
 export interface Audible {
-  readonly history: readonly { readonly captured: Piece | null; readonly check?: boolean }[];
+  readonly history: readonly {
+    readonly captured: Piece | null;
+    readonly check?: boolean;
+    readonly action?: { readonly kind: 'flip' | 'move' };
+  }[];
   readonly result: object | null;
 }
 
@@ -14,5 +18,6 @@ export function cueFor(game: Audible): Cue | null {
   if (!latest) return null;
   if (game.result) return 'end';
   if (latest.check) return 'check';
-  return latest.captured ? 'capture' : 'move';
+  if (latest.captured) return 'capture';
+  return latest.action?.kind === 'flip' ? 'flip' : 'move';
 }

@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../src/App.tsx';
 import type { DarkComputer } from '../src/computer/computer.ts';
+import { DarkBoard, pointToDarkSquare } from '../src/dark/DarkBoard.tsx';
 import { DarkComputerPage } from '../src/dark/DarkComputerPage.tsx';
 import { DarkLocalGame } from '../src/dark/DarkLocalGame.tsx';
 import { createFakeConnection, NOW, snapshot } from './fakeConnection.ts';
@@ -166,6 +167,31 @@ describe('on one device', () => {
     fireEvent.click(button('新對局'));
     fireEvent.click(button('放棄並重新開始'));
     expect(status()).toContain('還有 32 枚');
+  });
+
+  test('plays distinct flip, select, and capture cues with tactile visual classes', () => {
+    const playCue = start();
+    flip('b0');
+    expect(playCue).toHaveBeenLastCalledWith('flip');
+    expect(document.querySelector('.piece.is-just-flipped')).toBeTruthy();
+    expect(document.querySelector('.flip-ring')).toBeTruthy();
+    for (const square of ['a3', 'b1', 'a2', 'a1']) flip(square);
+    fireEvent.click(button('黑方將 a2'));
+    expect(playCue).toHaveBeenLastCalledWith('select');
+    expect(document.querySelector('.selection-halo')).toBeTruthy();
+    fireEvent.click(button('走到 a1，吃傌'));
+    expect(playCue).toHaveBeenLastCalledWith('capture');
+    expect(document.querySelector('.capture-burst')).toBeTruthy();
+  });
+
+  test('maps portrait 4x8 dark board coordinates accurately', () => {
+    // Portrait rotates 90 degrees clockwise: col = 3 - rank, row = file.
+    expect(pointToDarkSquare({ x: 12 + 0.5 * 66, y: 12 + 0.5 * 66 }, true)).toBe(3 * 8 + 0); // a3 (rank 3, file 0)
+    expect(pointToDarkSquare({ x: 12 + 3.5 * 66, y: 12 + 7.5 * 66 }, true)).toBe(0 * 8 + 7); // h0 (rank 0, file 7)
+    expect(pointToDarkSquare({ x: 5, y: 50 }, true)).toBeNull();
+    expect(pointToDarkSquare({ x: 288, y: 50 }, true)).toBeNull();
+    // Ensure DarkBoard import is referenced.
+    expect(DarkBoard).toBeTypeOf('function');
   });
 
   test('a whole game can be played to its end', () => {

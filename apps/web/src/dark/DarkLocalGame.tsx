@@ -10,6 +10,7 @@ import { colorIn, darkNote, headlineOf, latestMove, seatName, type Played } from
 import { PlayerBar } from '../PlayerBar.tsx';
 import { Link } from '../router.tsx';
 import { cueFor, type Cue } from '../sound/cues.ts';
+import { triggerHaptic } from '../sound/haptics.ts';
 import { DarkBoard } from './DarkBoard.tsx';
 
 const BOTH_SEATS: readonly Side[] = ['red', 'black'];
@@ -45,7 +46,14 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
     if (!outcome.ok) return;
     setTable({ ...table, game: outcome.game });
     const cue = cueFor(outcome.game);
-    if (cue && !settings.muted) playCue?.(cue);
+    if (cue) {
+      if (cue !== 'check') triggerHaptic(cue);
+      if (!settings.muted) playCue?.(cue);
+    }
+  };
+  const handleSelect = () => {
+    triggerHaptic('select');
+    if (!settings.muted) playCue?.('select');
   };
   const hasFailed = useComputer(opponent, game, handleRequest);
 
@@ -89,6 +97,7 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
           setConfirming(false);
           handleRequest(request);
         }}
+        onSelect={handleSelect}
       />
       {player(bottomSeat)}
       <section className="record" aria-label="對局紀錄">

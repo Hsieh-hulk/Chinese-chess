@@ -10,6 +10,7 @@ import { MoveList } from './MoveList.tsx';
 import { PlayerBar } from './PlayerBar.tsx';
 import { Link } from './router.tsx';
 import { cueFor, type Cue } from './sound/cues.ts';
+import { triggerHaptic } from './sound/haptics.ts';
 
 const BOTH_SIDES: readonly Side[] = ['red', 'black'];
 
@@ -47,7 +48,14 @@ export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
     if (!outcome.ok) return;
     setGame(outcome.game);
     const cue = cueFor(outcome.game);
-    if (cue && !settings.muted) playCue?.(cue);
+    if (cue) {
+      if (cue !== 'check') triggerHaptic(cue);
+      if (!settings.muted) playCue?.(cue);
+    }
+  };
+  const handleSelect = () => {
+    triggerHaptic('select');
+    if (!settings.muted) playCue?.('select');
   };
   const hasFailed = useComputer(opponent, game, handleMove);
 
@@ -81,6 +89,7 @@ export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
           setConfirming(false);
           handleMove(move);
         }}
+        onSelect={handleSelect}
       />
       {player(bottomSide)}
       <section className="record" aria-label="對局紀錄">

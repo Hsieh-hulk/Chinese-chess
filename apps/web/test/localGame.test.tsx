@@ -25,7 +25,7 @@ describe('LocalGame', () => {
     fireEvent.click(button('走到 g2'));
     expect(moves().getByText('傌二進三')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain('輪到黑方');
-    expect(onCue).toHaveBeenCalledExactlyOnceWith('move');
+    expect(onCue.mock.calls).toEqual([['select'], ['move']]);
   });
 
   test('only the side to move can be selected', () => {
