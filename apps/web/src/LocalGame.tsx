@@ -5,7 +5,7 @@ import {
 import { useState } from 'react';
 import { Board } from './board/Board.tsx';
 import { SettingsButtons, useBoardSettings } from './boardSettings.tsx';
-import { useComputer, type Opponent } from './computer/useComputer.ts';
+import { assessXiangqiSituation, useComputer, type Opponent } from './computer/useComputer.ts';
 import { resultHeadline, resultReason, SIDE_NAMES } from './labels.ts';
 import { MoveList } from './MoveList.tsx';
 import { PlayerBar } from './PlayerBar.tsx';
@@ -38,11 +38,13 @@ export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
   const [timeoutResult, setTimeoutResult] = useState<MatchResult | null>(null);
   const [timeouts, setTimeouts] = useState<Record<Side, number>>({ red: 0, black: 0 });
   const [timeoutNotice, setTimeoutNotice] = useState<string | null>(null);
+  const [telegraphed, setTelegraphed] = useState<{ readonly square: number; readonly ply: number } | null>(null);
   const settings = useBoardSettings();
   const human = opponent?.human;
   const { turn } = game.position;
   const activeResult: MatchResult | null = timeoutResult ?? game.result;
   const isOver = activeResult !== null;
+  const telegraphedSquare = telegraphed?.ply === game.history.length ? telegraphed.square : null;
 
   const latest = game.history.at(-1);
   const inCheck = !isOver && latest?.check === true;
@@ -54,6 +56,7 @@ export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
   const applyMove = (move: Move) => {
     const outcome = playMove(game, move);
     if (!outcome.ok) return false;
+    setTelegraphed(null);
     setGame(outcome.game);
     const cue = cueFor(outcome.game);
     if (cue) {
@@ -78,7 +81,7 @@ export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
   };
 
   const handleTimeout = () => {
-    if (isOver) return;
+    if (isOver || (human !== undefined && turn !== human)) return;
     const count = timeouts[turn] + 1;
     if (count >= MAX_CONSECUTIVE_TIMEOUTS) {
       setTimeoutResult({ winner: opponentOf(turn), reason: 'timeout' });
@@ -97,14 +100,21 @@ export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
 
   const isHumanTurn = !isOver && (human === undefined || turn === human);
   const secondsLeft = useTurnCountdown({
-    enabled: isHumanTurn,
+    enabled: !isOver,
     turnKey: `${gameId}-${game.history.length}`,
     onTimeout: handleTimeout,
   });
   const isLow = isHumanTurn && secondsLeft <= URGENT_SECONDS;
 
   const gameForComputer = isOver ? { ...game, result: game.result ?? { winner: null, reason: 'move-limit' as const } } : game;
-  const hasFailed = useComputer(opponent, gameForComputer, applyMove);
+  const hasFailed = useComputer(opponent, gameForComputer, applyMove, {
+    assessSituation: assessXiangqiSituation,
+    telegraphSquare: (move) => move.from,
+    onTelegraph: (square) => {
+      setTelegraphed(square === null ? null : { square, ply: game.history.length });
+      if (square !== null && !settings.muted) playCue?.('select');
+    },
+  });
 
   const restart = () => {
     setGameId((id) => id + 1);
@@ -112,6 +122,7 @@ export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
     setTimeoutResult(null);
     setTimeouts({ red: 0, black: 0 });
     setTimeoutNotice(null);
+    setTelegraphed(null);
     setConfirming(false);
   };
   const requestRestart = () => {
@@ -124,6 +135,7 @@ export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
     setTimeoutResult(null);
     setTimeouts({ red: 0, black: 0 });
     setTimeoutNotice(null);
+    setTelegraphed(null);
   };
 
   const player = (side: Side) => {
@@ -155,6 +167,7 @@ export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
         game={game}
         flipped={bottomSide === 'black'}
         controls={human === undefined ? BOTH_SIDES : [human]}
+        telegraphedSquare={telegraphedSquare}
         announcement={announcement}
         isOver={isOver}
         confirmMoves={settings.confirmMoves}

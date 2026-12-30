@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { DarkComputerPage } from './dark/DarkComputerPage.tsx';
 import { DarkLocalGame } from './dark/DarkLocalGame.tsx';
 import { Home } from './Home.tsx';
@@ -11,10 +12,18 @@ import { Ranked } from './pages/Ranked.tsx';
 import { Replay } from './pages/Replay.tsx';
 import { Watch } from './pages/Watch.tsx';
 import { WatchList } from './pages/WatchList.tsx';
-import { HashRouting, useRoute } from './router.tsx';
+import { hashPath, HashRouting, navigate, useRoute } from './router.tsx';
 import { RotatePrompt } from './RotatePrompt.tsx';
 import { STATIC_ONLY } from './site.ts';
 import type { Cue } from './sound/cues.ts';
+
+const LAUNCH_KEY = 'xiangqi-pwa-launched';
+
+function isStandaloneDisplay(): boolean {
+  const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const mediaStandalone = typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches;
+  return iosStandalone || mediaStandalone;
+}
 
 interface AppProps {
   readonly connection: Connection;
@@ -24,6 +33,19 @@ interface AppProps {
 
 export function App({ connection, playCue, staticOnly = STATIC_ONLY }: AppProps) {
   const route = useRoute(staticOnly);
+
+  useEffect(() => {
+    if (!staticOnly || !isStandaloneDisplay()) return;
+    try {
+      if (sessionStorage.getItem(LAUNCH_KEY) === '1') return;
+      sessionStorage.setItem(LAUNCH_KEY, '1');
+    } catch {
+      return;
+    }
+    if (hashPath(window.location.hash) !== '/') {
+      navigate('/', { replace: true, useHash: true });
+    }
+  }, [staticOnly]);
   const renderPage = () => {
     if (route.page === 'local') return <LocalGame playCue={playCue} />;
     if (route.page === 'computer') return <ComputerPage playCue={playCue} />;

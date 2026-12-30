@@ -8,11 +8,13 @@ import { createFakeConnection } from './fakeConnection.ts';
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   window.history.replaceState(null, '', '/');
 });
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   window.history.replaceState(null, '', '/');
 });
 
@@ -90,4 +92,25 @@ test('static App renders local games when navigating through links', () => {
   expect(window.location.hash).toBe('#/dark');
   expect(screen.getAllByRole('button', { name: /^蓋住的棋子/ })).toHaveLength(32);
   expect(fake.sent).toEqual([]);
+});
+
+test('standalone PWA cold launch redirects deep hash to lobby once per session', () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, 'standalone');
+  Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+  try {
+    window.history.replaceState(null, '', '#/dark/computer');
+    const fake = createFakeConnection();
+    render(<App connection={fake.connection} staticOnly />);
+
+    expect(window.location.hash).toBe('#/');
+    expect(screen.getByRole('link', { name: '和電腦下棋' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: '和電腦玩暗棋' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('link', { name: '和電腦玩暗棋' }));
+    expect(window.location.hash).toBe('#/dark/computer');
+    expect(screen.getByRole('heading', { name: '和電腦玩暗棋' })).toBeTruthy();
+  } finally {
+    if (original) Object.defineProperty(navigator, 'standalone', original);
+    else delete (navigator as Navigator & { standalone?: boolean }).standalone;
+  }
 });

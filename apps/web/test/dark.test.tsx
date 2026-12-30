@@ -336,7 +336,7 @@ describe('against the computer', () => {
     flip('a0');
     expect(status()).toContain('電腦思考中');
     expect(screen.queryByRole('button', { name: /^蓋住的棋子/ })).toBeNull();
-    expect(await screen.findByRole('img', { name: '黑方將 a2' })).toBeTruthy();
+    expect(await screen.findByRole('img', { name: '黑方將 a2' }, { timeout: 6_000 })).toBeTruthy();
     expect(choose.mock.calls[0]![1]).toBe('medium');
     expect(choose.mock.calls[0]![0].position.board.filter((cell) => cell === 'hidden')).toHaveLength(31);
     expect(JSON.stringify(choose.mock.calls[0])).not.toContain('deal');
@@ -345,16 +345,28 @@ describe('against the computer', () => {
 
   test('it begins when the player goes second', async () => {
     start(['a2'], '後手');
-    expect(await screen.findByRole('img', { name: '黑方將 a2' })).toBeTruthy();
+    expect(await screen.findByRole('img', { name: '黑方將 a2' }, { timeout: 6_000 })).toBeTruthy();
   });
 
-  test('pauses turn countdown while computer is thinking', () => {
+  test('never times out the computer while it is thinking', () => {
     start(['a2'], '後手');
     expect(status()).toContain('電腦思考中');
     act(() => void vi.advanceTimersByTime(25_000));
     expect(status()).not.toContain('超時');
-    expect(screen.getByRole('timer', { name: '剩餘秒數' }).textContent).toBe('20');
+    expect(screen.getByRole('timer', { name: '剩餘秒數' }).textContent).toBe('0');
   });
+
+  test('telegraphs a face-up capture briefly before moving while flips skip telegraphing', async () => {
+    start(['a2', 'a2a1'], '先手');
+    flip('a1');
+    expect(document.querySelector('.selection-halo')).toBeNull();
+    expect(await screen.findByRole('img', { name: '黑方將 a2' }, { timeout: 6_000 })).toBeTruthy();
+    expect(document.querySelector('.selection-halo')).toBeNull();
+    flip('b0');
+    await waitFor(() => expect(document.querySelector('.selection-halo')).toBeTruthy(), { timeout: 6_000 });
+    expect(await screen.findByRole('img', { name: '黑方將 a1' }, { timeout: 6_000 })).toBeTruthy();
+    expect(document.querySelector('.selection-halo')).toBeNull();
+  }, 15_000);
 });
 
 describe('online', () => {

@@ -81,6 +81,8 @@ export interface DarkBoardProps {
   readonly bottomColor?: Side | null;
   /** Colour played by the left-side player in the flanking-tray HUD. */
   readonly leftColor?: Side | null;
+  /** Briefly highlights a piece the computer is about to move. */
+  readonly telegraphedSquare?: number | null;
   /** Shown across the board once the game is over. */
   readonly announcement: string | null;
   /** Set when the game ended for a reason outside the rules, such as time. */
@@ -98,6 +100,7 @@ export function DarkBoard({
   controls,
   bottomColor = null,
   leftColor = null,
+  telegraphedSquare = null,
   announcement,
   isOver = game.result !== null,
   confirmMoves = false,
@@ -282,6 +285,7 @@ export function DarkBoard({
   const drawOrder = dragged
     ? pieces.toSorted((a, b) => Number(a.square === dragged.from) - Number(b.square === dragged.from))
     : pieces;
+  const liftedSquare = selected ?? telegraphedSquare;
   const leftCaptor: Side = leftColor ?? bottomColor ?? 'red';
   const rightCaptor = opponentOf(leftCaptor);
 
@@ -335,11 +339,11 @@ export function DarkBoard({
           );
         })}
 
-        {selected !== null && !dragged && (
+        {liftedSquare !== null && !dragged && (
           <circle
             className="selection-halo"
-            cx={centerOf(selected).x}
-            cy={centerOf(selected).y}
+            cx={centerOf(liftedSquare).x}
+            cy={centerOf(liftedSquare).y}
             r={PIECE_RADIUS + 4}
             aria-hidden="true"
           />
@@ -354,7 +358,7 @@ export function DarkBoard({
           const isPending = isMoving || isProposed({ kind: 'flip', square });
           const isJustFlipped = square === justFlippedSquare;
           const state = [
-            isDragged ? 'is-dragged' : isPending ? 'is-proposed' : square === selected ? 'is-selected' : '',
+            isDragged ? 'is-dragged' : isPending ? 'is-proposed' : square === liftedSquare ? 'is-selected' : '',
             isJustFlipped ? 'is-just-flipped' : '',
           ]
             .filter(Boolean)

@@ -25,6 +25,8 @@ export interface BoardProps {
   readonly flipped: boolean;
   /** Sides this player may move. */
   readonly controls: readonly Side[];
+  /** Briefly highlights a piece the computer is about to move. */
+  readonly telegraphedSquare?: number | null;
   /** Shown across the river, briefly unless the game is over. */
   readonly announcement: string | null;
   /** Set when the game ended for a reason outside the rules, such as time. */
@@ -38,7 +40,7 @@ export interface BoardProps {
 const RIVER_Y = (rowY(4) + rowY(5)) / 2;
 
 export function Board({
-  game, flipped, controls, announcement, isOver = game.result !== null, confirmMoves = false, onMove, onSelect,
+  game, flipped, controls, telegraphedSquare = null, announcement, isOver = game.result !== null, confirmMoves = false, onMove, onSelect,
 }: BoardProps) {
   const { position } = game;
   const svgRef = useRef<SVGSVGElement>(null);
@@ -110,6 +112,7 @@ export function Board({
   const drawOrder = dragged
     ? pieces.toSorted((a, b) => Number(a.square === dragged.from) - Number(b.square === dragged.from))
     : pieces;
+  const liftedSquare = selected ?? telegraphedSquare;
 
   const choose = (square: number) => {
     if (selected !== null && targets.has(square)) submit({ from: selected, to: square });
@@ -250,11 +253,11 @@ export function Board({
           );
         })}
 
-        {selected !== null && !dragged && (
+        {liftedSquare !== null && !dragged && (
           <circle
             className="selection-halo"
-            cx={squareToPoint(selected, flipped).x}
-            cy={squareToPoint(selected, flipped).y}
+            cx={squareToPoint(liftedSquare, flipped).x}
+            cy={squareToPoint(liftedSquare, flipped).y}
             r={PIECE_RADIUS + 4}
             aria-hidden="true"
           />
@@ -266,7 +269,7 @@ export function Board({
           const { x, y } = isDragged
             ? dragged.point
             : squareToPoint(isProposed ? proposed : square, flipped);
-          const state = isDragged ? ' is-dragged' : isProposed ? ' is-proposed' : square === selected ? ' is-selected' : '';
+          const state = isDragged ? ' is-dragged' : isProposed ? ' is-proposed' : square === liftedSquare ? ' is-selected' : '';
           return (
             <g
               key={id}

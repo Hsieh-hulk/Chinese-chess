@@ -4,7 +4,7 @@ import {
 } from '@xiangqi/rules';
 import { useState } from 'react';
 import { SettingsButtons, useBoardSettings } from '../boardSettings.tsx';
-import { useComputer, type Opponent } from '../computer/useComputer.ts';
+import { assessDarkSituation, useComputer, type Opponent } from '../computer/useComputer.ts';
 import { resultReason, SEAT_NAMES, SIDE_NAMES } from '../labels.ts';
 import { colorIn, darkNote, headlineOf, latestMove, seatName, type Played } from '../played.ts';
 import { PlayerBar } from '../PlayerBar.tsx';
@@ -40,6 +40,7 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
   const [timeoutResult, setTimeoutResult] = useState<MatchResult | null>(null);
   const [timeouts, setTimeouts] = useState<Record<Side, number>>({ red: 0, black: 0 });
   const [timeoutNotice, setTimeoutNotice] = useState<string | null>(null);
+  const [telegraphed, setTelegraphed] = useState<{ readonly square: number; readonly ply: number } | null>(null);
   const settings = useBoardSettings();
   const { game } = table;
   const played = { variant: 'dark', game } as const;
@@ -48,10 +49,12 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
   const topSeat = opponentOf(bottomSeat);
   const activeResult: MatchResult | null = timeoutResult ?? game.result;
   const isOver = activeResult !== null;
+  const telegraphedSquare = telegraphed?.ply === game.history.length ? telegraphed.square : null;
 
   const applyRequest = (request: DarkRequest) => {
     const outcome = playDark(game, resolveDark(request, table.deal));
     if (!outcome.ok) return false;
+    setTelegraphed(null);
     setTable({ ...table, game: outcome.game });
     const cue = cueFor(outcome.game);
     if (cue) {
@@ -77,7 +80,7 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
   };
 
   const handleTimeout = () => {
-    if (isOver) return;
+    if (isOver || (human !== undefined && game.position.turn !== human)) return;
     const seat = game.position.turn;
     const count = timeouts[seat] + 1;
     if (count >= MAX_CONSECUTIVE_TIMEOUTS) {
@@ -97,14 +100,21 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
 
   const isHumanTurn = !isOver && (human === undefined || game.position.turn === human);
   const secondsLeft = useTurnCountdown({
-    enabled: isHumanTurn,
+    enabled: !isOver,
     turnKey: `${gameId}-${game.history.length}`,
     onTimeout: handleTimeout,
   });
   const isLow = isHumanTurn && secondsLeft <= URGENT_SECONDS;
 
   const gameForComputer = isOver ? { ...game, result: game.result ?? { winner: null, reason: 'idle-limit' as const } } : game;
-  const hasFailed = useComputer(opponent, gameForComputer, applyRequest);
+  const hasFailed = useComputer(opponent, gameForComputer, applyRequest, {
+    assessSituation: assessDarkSituation,
+    telegraphSquare: (request) => (request.kind === 'move' ? request.from : null),
+    onTelegraph: (square) => {
+      setTelegraphed(square === null ? null : { square, ply: game.history.length });
+      if (square !== null && !settings.muted) playCue?.('select');
+    },
+  });
 
   const restart = () => {
     setGameId((id) => id + 1);
@@ -112,6 +122,7 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
     setTimeoutResult(null);
     setTimeouts({ red: 0, black: 0 });
     setTimeoutNotice(null);
+    setTelegraphed(null);
     setConfirming(false);
   };
   const requestRestart = () => {
@@ -164,6 +175,7 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
         game={game}
         controls={human === undefined ? BOTH_SEATS : [human]}
         leftColor={colorIn(played, bottomSeat)}
+        telegraphedSquare={telegraphedSquare}
         announcement={activeResult && headlineOf(played, activeResult)}
         isOver={isOver}
         confirmMoves={settings.confirmMoves}
