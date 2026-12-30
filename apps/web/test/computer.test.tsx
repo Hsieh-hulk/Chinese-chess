@@ -42,14 +42,14 @@ function start(replies: string[], side = '紅方', playCue = vi.fn()) {
 }
 
 test('humanThinkMs and humanPickupMs scale by situation and difficulty with cap', () => {
-  expect(humanThinkMs('easy', 'forced', () => 0)).toBe(Math.round(750 * 0.85));
-  expect(humanThinkMs('medium', 'opening', () => 0.5)).toBe(1_200);
-  expect(humanThinkMs('medium', 'simple', () => 0)).toBe(1_000);
-  expect(humanThinkMs('medium', 'normal', () => 1)).toBe(2_600);
-  expect(humanThinkMs('medium', 'tactical', () => 0)).toBe(1_900);
+  expect(humanThinkMs('easy', 'forced', () => 0)).toBe(Math.round(450 * 0.9));
+  expect(humanThinkMs('medium', 'opening', () => 0.5)).toBe(675);
+  expect(humanThinkMs('medium', 'simple', () => 0)).toBe(550);
+  expect(humanThinkMs('medium', 'normal', () => 1)).toBe(1_350);
+  expect(humanThinkMs('medium', 'tactical', () => 0)).toBe(1_000);
   expect(humanThinkMs('hard', 'critical', () => 1)).toBe(MAX_THINK_MS);
-  expect(humanPickupMs(() => 0)).toBe(320);
-  expect(humanPickupMs(() => 1)).toBe(460);
+  expect(humanPickupMs(() => 0)).toBe(180);
+  expect(humanPickupMs(() => 1)).toBe(260);
 });
 
 test('assessDarkSituation classifies opening, simple, normal, tactical, critical, and forced turns', () => {
@@ -106,13 +106,13 @@ test('telegraphs the chosen piece before moving and plays select cue', async () 
   const { playCue } = start(['h9g7']);
   fireEvent.click(button('紅方炮 h2'));
   fireEvent.click(button('走到 e2'));
-  // ply = 1 uses opening [850, 1550] * hard 1.15 -> 1380ms at 0.5; pickup -> 390ms at 0.5.
-  await act(async () => void (await vi.advanceTimersByTimeAsync(1_380)));
+  // ply = 1 uses opening [500, 850] * hard 1.1 -> Math.round(675 * 1.1) = 743ms at 0.5; pickup -> 220ms at 0.5.
+  await act(async () => void (await vi.advanceTimersByTimeAsync(743)));
   expect(document.querySelector('.selection-halo')).toBeTruthy();
   expect(document.querySelector('.piece.is-selected')).toBeTruthy();
   expect(playCue).toHaveBeenLastCalledWith('select');
   expect(record().queryByText('馬8進7')).toBeNull();
-  await act(async () => void (await vi.advanceTimersByTimeAsync(390)));
+  await act(async () => void (await vi.advanceTimersByTimeAsync(220)));
   expect(record().getByText('馬8進7')).toBeTruthy();
   expect(document.querySelector('.selection-halo')).toBeNull();
 });
@@ -122,7 +122,7 @@ test('undo during AI telegraph cancels pickup and clears halo without playing mo
   start(['h9g7']);
   fireEvent.click(button('紅方炮 h2'));
   fireEvent.click(button('走到 e2'));
-  await act(async () => void (await vi.advanceTimersByTimeAsync(1_380)));
+  await act(async () => void (await vi.advanceTimersByTimeAsync(743)));
   expect(document.querySelector('.selection-halo')).toBeTruthy();
   fireEvent.click(button('悔棋'));
   expect(document.querySelector('.selection-halo')).toBeNull();

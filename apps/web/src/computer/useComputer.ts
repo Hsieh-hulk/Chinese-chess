@@ -8,22 +8,22 @@ import type { Thinker } from './computer.ts';
 export type ThinkSituation = 'opening' | 'forced' | 'simple' | 'normal' | 'tactical' | 'critical';
 
 export const SITUATION_RANGES: Readonly<Record<ThinkSituation, readonly [number, number]>> = {
-  opening: [850, 1_550],
-  forced: [750, 1_350],
-  simple: [1_000, 1_800],
-  normal: [1_400, 2_600],
-  tactical: [1_900, 3_400],
-  critical: [2_400, 4_400],
+  opening: [500, 850],
+  forced: [450, 750],
+  simple: [550, 950],
+  normal: [750, 1_350],
+  tactical: [1_000, 1_750],
+  critical: [1_300, 2_200],
 };
 
 export const LEVEL_PACE: Readonly<Record<Level, number>> = {
-  easy: 0.85,
+  easy: 0.9,
   medium: 1.0,
-  hard: 1.15,
+  hard: 1.1,
 };
 
-export const MAX_THINK_MS = 4_800;
-export const PICKUP_RANGE: readonly [number, number] = [320, 460];
+export const MAX_THINK_MS = 2_400;
+export const PICKUP_RANGE: readonly [number, number] = [180, 260];
 
 /** Bell-shaped human thinking delay scaled by situation complexity and AI difficulty. */
 export function humanThinkMs(level: Level, situation: ThinkSituation, random: () => number = Math.random): number {
