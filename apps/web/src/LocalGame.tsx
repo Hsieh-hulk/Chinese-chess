@@ -184,7 +184,7 @@ export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
         {hasFailed && <p role="alert" className="notice">電腦無法思考。請檢查網路，再重新整理頁面開始新的一局。</p>}
         <MoveList history={game.history} />
       </section>
-      <div className="actions">
+      <div className={confirming ? 'actions is-confirming' : 'actions'}>
         {confirming ? (
           <>
             <button type="button" className="is-primary" onClick={restart}>放棄並重新開始</button>
@@ -203,6 +203,7 @@ export function LocalGame({ initialFen, playCue, opponent }: LocalGameProps) {
             <button type="button" className={isOver ? 'is-primary' : undefined} onClick={requestRestart}>
               {isOver ? '再來一局' : '新對局'}
             </button>
+            <Link to="/" className="button">回大廳</Link>
           </>
         )}
       </div>

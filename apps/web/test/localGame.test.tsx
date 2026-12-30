@@ -174,6 +174,11 @@ describe('LocalGame', () => {
     expect(order()).toEqual(['red', 'black']);
   });
 
+  test('offers a lobby link in the match actions', () => {
+    render(<LocalGame />);
+    expect(screen.getByRole('link', { name: '回大廳' }).getAttribute('href')).toBe('/');
+  });
+
   test('20s turn timer auto-moves, resets on undo, and forfeits after 3 consecutive timeouts', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     try {

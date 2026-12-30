@@ -147,4 +147,27 @@ test.describe('layout', () => {
       expect(board.height).toBeLessThanOrEqual(height);
     });
   }
+
+  for (const [width, height] of [[844, 390], [667, 375]] as const) {
+    test(`fits board and actions including 回大廳 in one landscape screen at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await expect(page.getByRole('link', { name: '回大廳' })).toBeVisible();
+      const metrics = await page.evaluate(() => ({
+        scrollW: document.documentElement.scrollWidth,
+        scrollH: document.documentElement.scrollHeight,
+      }));
+      expect(metrics.scrollW).toBeLessThanOrEqual(width);
+      expect(metrics.scrollH).toBeLessThanOrEqual(height);
+      await expect(page.getByRole('group', { name: '棋盤' })).toBeInViewport({ ratio: 1 });
+      const actions = page.locator('.actions button, .actions a');
+      const count = await actions.count();
+      expect(count).toBeGreaterThanOrEqual(6);
+      for (let i = 0; i < count; i++) {
+        const control = actions.nth(i);
+        await expect(control).toBeInViewport({ ratio: 1 });
+        const box = (await control.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+    });
+  }
 });
