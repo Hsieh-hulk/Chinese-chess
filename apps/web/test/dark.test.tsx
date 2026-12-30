@@ -12,6 +12,10 @@ import { createFakeConnection, NOW, snapshot } from './fakeConnection.ts';
 
 /** a0 to h0 hold K A A B B R R N, a1 a red horse; the black pieces lie on ranks 2 and 3, a king on a2. */
 const DEAL = parseDeal('KAABBRRNNCCPPPPPkaabbrrnnccppppp');
+/** Puts red king on a1 beneath black king on a2 so human can capture it on move 3. */
+const LOSING_AI_DEAL = parseDeal('NAABBRRNKCCPPPPPkaabbrrnnccppppp');
+/** Lets red capture a1=n from a0=K and black capture b1=N from b2=k for fast repetition cycles. */
+const REP_DEAL = parseDeal('KAABBRRCnNCPPPPPakabbrrNnccppppp');
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setInterval', 'clearInterval'] });
@@ -257,6 +261,61 @@ describe('on one device', () => {
     expect(status()).toContain('還有 32 枚');
   });
 
+  test('supports local draw offer with pause, refusal cooldown, and agreement', () => {
+    const playCue = start();
+    expect(button('求和')).toHaveProperty('disabled', true);
+    flip('a0');
+    expect(button('求和')).toHaveProperty('disabled', true);
+    flip('a2');
+    expect(button('求和')).toHaveProperty('disabled', false);
+
+    fireEvent.click(button('求和'));
+    expect(status()).toContain('紅方提出求和，等待對方回應');
+    expect(screen.queryByRole('button', { name: /^蓋住的棋子/ })).toBeNull();
+    fireEvent.click(button('拒絕'));
+    expect(status()).toContain('對方不同意和棋');
+    expect(button('求和')).toHaveProperty('disabled', true);
+
+    // Advance 6 plies so red seat's cooldown expires on ply 8.
+    for (const sq of ['b0', 'b2', 'c0', 'c2', 'd0', 'd2']) flip(sq);
+    expect(button('求和')).toHaveProperty('disabled', false);
+    fireEvent.click(button('求和'));
+    fireEvent.click(button('同意和棋'));
+    expect(status()).toContain('和棋，雙方同意和棋');
+    expect(playCue).toHaveBeenLastCalledWith('end');
+    expect(button('再來一局')).toBeTruthy();
+  });
+
+  test('shows live empty-move and repetition counters and draws on threefold repetition', () => {
+    render(<DarkLocalGame createDeal={() => REP_DEAL} />);
+    const move = (from: string | RegExp, to: string | RegExp) => {
+      fireEvent.click(button(from));
+      fireEvent.click(button(to));
+    };
+    flip('a0');
+    flip('a1');
+    move('紅方帥 a0', '走到 a1，吃馬');
+    flip('b2');
+    flip('b1');
+    move('黑方將 b2', '走到 b1，吃傌');
+
+    move('紅方帥 a1', '走到 a0');
+    expect(status()).toContain('空步 1/40');
+    move('黑方將 b1', '走到 b2');
+    expect(status()).toContain('空步 2/40');
+    move('紅方帥 a0', '走到 a1');
+    move('黑方將 b2', '走到 b1');
+    expect(status()).toContain('空步 4/40');
+    expect(status()).toContain('重複 2/3');
+
+    move('紅方帥 a1', '走到 a0');
+    move('黑方將 b1', '走到 b2');
+    move('紅方帥 a0', '走到 a1');
+    move('黑方將 b2', '走到 b1');
+    expect(status()).toContain('和棋，局面重複三次');
+    expect(button('再來一局')).toBeTruthy();
+  });
+
   test('plays distinct flip, select, and capture cues with tactile visual classes', () => {
     const playCue = start();
     flip('b0');
@@ -322,9 +381,9 @@ describe('on one device', () => {
 });
 
 describe('against the computer', () => {
-  function start(replies: string[], seat: string) {
+  function start(replies: string[], seat: string, deal = DEAL) {
     const choose = vi.fn<DarkComputer['choose']>(async () => parseDarkRequest(replies.shift()!));
-    render(<DarkComputerPage createComputer={() => ({ choose, close: vi.fn() })} createDeal={() => DEAL} />);
+    render(<DarkComputerPage createComputer={() => ({ choose, close: vi.fn() })} createDeal={() => deal} />);
     fireEvent.click(screen.getByRole('radio', { name: '中等' }));
     fireEvent.click(screen.getByRole('radio', { name: seat }));
     fireEvent.click(button('開始對弈'));
@@ -366,6 +425,29 @@ describe('against the computer', () => {
     await waitFor(() => expect(document.querySelector('.selection-halo')).toBeTruthy(), { timeout: 6_000 });
     expect(await screen.findByRole('img', { name: '黑方將 a1' }, { timeout: 6_000 })).toBeTruthy();
     expect(document.querySelector('.selection-halo')).toBeNull();
+  }, 15_000);
+
+  test('declines an early equal draw offer and applies cooldown', async () => {
+    start(['a2'], '先手');
+    flip('a0');
+    expect(await screen.findByRole('img', { name: '黑方將 a2' }, { timeout: 6_000 })).toBeTruthy();
+    fireEvent.click(button('求和'));
+    expect(status()).toContain('已向電腦求和，等待回覆…');
+    await waitFor(() => expect(status()).toContain('電腦不同意和棋'), { timeout: 4_000 });
+    expect(button('求和')).toHaveProperty('disabled', true);
+  }, 15_000);
+
+  test('accepts a draw offer when clearly behind in material', async () => {
+    start(['a1', 'a0'], '先手', LOSING_AI_DEAL);
+    flip('a2');
+    expect(await screen.findByRole('img', { name: '紅方帥 a1' }, { timeout: 6_000 })).toBeTruthy();
+    fireEvent.click(button('黑方將 a2'));
+    fireEvent.click(button('走到 a1，吃帥'));
+    expect(await screen.findByRole('img', { name: '紅方傌 a0' }, { timeout: 6_000 })).toBeTruthy();
+    fireEvent.click(button('求和'));
+    expect(status()).toContain('已向電腦求和，等待回覆…');
+    await waitFor(() => expect(status()).toContain('和棋，雙方同意和棋'), { timeout: 4_000 });
+    expect(button('再來一局')).toBeTruthy();
   }, 15_000);
 });
 

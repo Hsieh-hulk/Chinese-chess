@@ -1,5 +1,5 @@
 import {
-  colorOf, DARK_RAYS, darkRequests, outranks, type DarkGame, type DarkRequest, type Piece, type PieceType, type Side,
+  colorOf, DARK_RAYS, darkRequests, outranks, playDark, type DarkGame, type DarkRequest, type Piece, type PieceType, type Side,
 } from '@xiangqi/rules';
 import type { ChooseOptions, Level } from './index.ts';
 
@@ -203,6 +203,13 @@ function rank(game: DarkGame, requests: readonly DarkRequest[], sign: number, st
     try {
       let best = -WIN;
       const scored = ranked.map(({ request }) => {
+        if (request.kind === 'move') {
+          const outcome = playDark(game, request);
+          if (outcome.ok && outcome.game.result?.winner === null) {
+            best = Math.max(best, 0);
+            return { request, score: 0 };
+          }
+        }
         const penalty = isReversal(game, request) ? REVERSAL_PENALTY : 0;
         const floor = Math.max(-WIN, best - strength.margin - 1);
         const score = searcher.score(request, sign, depth, floor) - penalty;
@@ -233,4 +240,43 @@ export function chooseDarkRequest(game: DarkGame, level: Level, options: ChooseO
   const strength = STRENGTHS[level];
   const ranked = rank(game, requests, signOf(color), strength, options.timeMs ?? strength.timeMs);
   return pick(ranked.filter(({ score }) => ranked[0]!.score - score <= strength.margin)).request;
+}
+
+const DRAW_LOSING_CUTOFF: Readonly<Record<Level, number>> = { easy: -40, medium: -80, hard: -120 };
+const DRAW_EVEN_CUTOFF: Readonly<Record<Level, number>> = { easy: 40, medium: 20, hard: 0 };
+
+function canAnyCapture(board: DarkGame['position']['board'], aiColor: Side): boolean {
+  const mine: Piece[] = [];
+  const theirs: Piece[] = [];
+  for (const cell of board) {
+    if (!cell || cell === 'hidden') continue;
+    (cell.side === aiColor ? mine : theirs).push(cell);
+  }
+  const total = mine.length + theirs.length;
+  return mine.some((a) => theirs.some((d) => (a.type === 'cannon' && total >= 3) || outranks(a.type, d.type)));
+}
+
+/**
+ * Decides whether the computer accepts a draw offer in dark chess using only public position data.
+ */
+export function shouldAcceptDarkDraw(game: DarkGame, aiSeat: Side, level: Level): boolean {
+  if (game.result !== null) return false;
+  const aiColor = colorOf(game.position, aiSeat);
+  if (!aiColor) return false;
+  if (game.position.hidden.length === 0 && !canAnyCapture(game.position.board, aiColor)) return true;
+
+  let aiWorth = 0;
+  let humanWorth = 0;
+  for (const cell of [...game.position.board, ...game.position.hidden]) {
+    if (!cell || cell === 'hidden') continue;
+    const worth = WORTH[TYPES.indexOf(cell.type)]!;
+    if (cell.side === aiColor) aiWorth += worth;
+    else humanWorth += worth;
+  }
+  const materialDiff = aiWorth - humanWorth;
+  if (materialDiff <= DRAW_LOSING_CUTOFF[level]) return true;
+  if ((game.position.idlePlies >= 12 || game.position.hidden.length <= 8) && materialDiff <= DRAW_EVEN_CUTOFF[level]) {
+    return true;
+  }
+  return game.position.idlePlies >= 24 && materialDiff <= 150;
 }

@@ -737,6 +737,20 @@ ol {
     font-size: 1.4rem;
   }
 
+  .match-dark-play .dark-footer {
+    gap: 6px;
+  }
+
+  .match-dark-play .dark-footer .actions {
+    gap: 4px;
+  }
+
+  .match-dark-play .dark-footer .actions button,
+  .match-dark-play .dark-footer .actions .button {
+    padding: 5px 8px;
+    font-size: 0.76rem;
+  }
+
   /* Full-size xiangqi landscape phone cockpit: fit board + HUD + actions in 100dvh. */
   .match:not(.match-dark) {
     --tray-width: 50px;
@@ -926,6 +940,16 @@ ol {
     .match:not(.match-dark) .actions .button {
       padding: 4px 6px;
       font-size: 0.78rem;
+    }
+
+    .match-dark-play .dark-footer .actions {
+      gap: 6px;
+    }
+
+    .match-dark-play .dark-footer .actions button,
+    .match-dark-play .dark-footer .actions .button {
+      padding: 6px 10px;
+      font-size: 0.8rem;
     }
   }
 }

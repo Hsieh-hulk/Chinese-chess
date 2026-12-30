@@ -69,6 +69,7 @@ test('a whole game on one device, starting from the lobby', async ({ page, isMob
       const squareSize = ((66 / 552) * boardBox.width);
       expect(squareSize).toBeGreaterThanOrEqual(52);
       await expect(page.getByRole('group', { name: '棋盤' })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('button', { name: '求和' })).toBeVisible();
       for (const control of await page.locator('.actions button:visible, .actions a:visible').all()) {
         await expect(control).toBeInViewport({ ratio: 1 });
         expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -96,6 +97,31 @@ test('a whole game on one device, starting from the lobby', async ({ page, isMob
   expect(await page.locator('.captured-token').count()).toBeGreaterThan(0);
   await again.click();
   await expect(facedown(page)).toHaveCount(32);
+});
+
+test('local dark chess draw offer supports decline cooldown and agreement', async ({ page, isMobile }) => {
+  await page.goto('/dark');
+  if (isMobile) await page.setViewportSize({ width: 844, height: 390 });
+  const offerDraw = page.getByRole('button', { name: '求和' });
+  await expect(offerDraw).toBeDisabled();
+  await square(page, '蓋住的棋子 a0').click();
+  await square(page, '蓋住的棋子 a1').click();
+  await expect(offerDraw).toBeEnabled();
+
+  await offerDraw.click();
+  await expect(status(page)).toContainText('提出求和');
+  await page.getByRole('button', { name: '拒絕' }).click();
+  await expect(status(page)).toContainText('對方不同意和棋');
+  await expect(offerDraw).toBeDisabled();
+
+  for (const sq of ['b0', 'b1', 'c0', 'c1', 'd0', 'd1']) {
+    await square(page, `蓋住的棋子 ${sq}`).click();
+  }
+  await expect(offerDraw).toBeEnabled();
+  await offerDraw.click();
+  await page.getByRole('button', { name: '同意和棋' }).click();
+  await expect(status(page)).toContainText('和棋，雙方同意和棋');
+  await expect(page.getByRole('button', { name: '再來一局' })).toBeVisible();
 });
 
 test('the computer answers in dark chess', async ({ page, isMobile }) => {

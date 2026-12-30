@@ -1,12 +1,13 @@
+import { shouldAcceptDarkDraw } from '@xiangqi/ai';
 import type { MatchResult } from '@xiangqi/protocol';
 import {
   createDarkGame, createDeal, opponentOf, playDark, resolveDark, type DarkDeal, type DarkGame, type DarkRequest, type Side,
 } from '@xiangqi/rules';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { SettingsButtons, useBoardSettings } from '../boardSettings.tsx';
 import { assessDarkSituation, useComputer, type Opponent } from '../computer/useComputer.ts';
 import { resultReason, SEAT_NAMES, SIDE_NAMES } from '../labels.ts';
-import { colorIn, darkNote, headlineOf, latestMove, seatName, type Played } from '../played.ts';
+import { colorIn, darkNote, headlineOf, isDarkDrawNear, latestMove, seatName, type Played } from '../played.ts';
 import { PlayerBar } from '../PlayerBar.tsx';
 import { Link } from '../router.tsx';
 import { cueFor, type Cue } from '../sound/cues.ts';
@@ -14,7 +15,10 @@ import { triggerHaptic } from '../sound/haptics.ts';
 import { MAX_CONSECUTIVE_TIMEOUTS, pickAutoDarkRequest, URGENT_SECONDS, useTurnCountdown } from '../turnTimer.ts';
 import { DarkBoard } from './DarkBoard.tsx';
 
-const BOTH_SEATS: readonly Side[] = ['red', 'black'];
+const BOTH_SIDES_AND_SEATS: readonly Side[] = ['red', 'black'];
+/** Minimum plies a seat must wait before offering a draw again after a refusal. */
+export const DRAW_OFFER_COOLDOWN_PLIES = 6;
+const AI_DRAW_REPLY_MS = 550;
 
 const shuffledDeal = (): DarkDeal => createDeal((limit) => Math.floor(Math.random() * limit));
 
@@ -37,9 +41,12 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
   const [table, setTable] = useState(() => ({ game: createDarkGame(), deal: deal() }));
   const [gameId, setGameId] = useState(0);
   const [confirming, setConfirming] = useState(false);
-  const [timeoutResult, setTimeoutResult] = useState<MatchResult | null>(null);
+  const [overrideResult, setOverrideResult] = useState<MatchResult | null>(null);
   const [timeouts, setTimeouts] = useState<Record<Side, number>>({ red: 0, black: 0 });
   const [timeoutNotice, setTimeoutNotice] = useState<string | null>(null);
+  const [drawOffer, setDrawOffer] = useState<{ readonly from: Side; readonly pendingAi: boolean } | null>(null);
+  const [drawNotice, setDrawNotice] = useState<string | null>(null);
+  const [drawDeclinedAt, setDrawDeclinedAt] = useState<Record<Side, number | null>>({ red: null, black: null });
   const [telegraphed, setTelegraphed] = useState<{ readonly square: number; readonly ply: number } | null>(null);
   const settings = useBoardSettings();
   const { game } = table;
@@ -47,14 +54,16 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
   const human = opponent?.human;
   const bottomSeat = human ?? 'red';
   const topSeat = opponentOf(bottomSeat);
-  const activeResult: MatchResult | null = timeoutResult ?? game.result;
+  const activeResult: MatchResult | null = overrideResult ?? game.result;
   const isOver = activeResult !== null;
+  const activeSeat = game.position.turn;
   const telegraphedSquare = telegraphed?.ply === game.history.length ? telegraphed.square : null;
 
   const applyRequest = (request: DarkRequest) => {
     const outcome = playDark(game, resolveDark(request, table.deal));
     if (!outcome.ok) return false;
     setTelegraphed(null);
+    setDrawNotice(null);
     setTable({ ...table, game: outcome.game });
     const cue = cueFor(outcome.game);
     if (cue) {
@@ -65,11 +74,12 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
   };
 
   const handleManualRequest = (request: DarkRequest) => {
-    if (isOver) return;
+    if (isOver || drawOffer !== null) return;
     const seat = game.position.turn;
     setConfirming(false);
     if (applyRequest(request)) {
       setTimeoutNotice(null);
+      setDrawNotice(null);
       setTimeouts((counts) => (counts[seat] === 0 ? counts : { ...counts, [seat]: 0 }));
     }
   };
@@ -80,11 +90,11 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
   };
 
   const handleTimeout = () => {
-    if (isOver || (human !== undefined && game.position.turn !== human)) return;
+    if (isOver || drawOffer !== null || (human !== undefined && game.position.turn !== human)) return;
     const seat = game.position.turn;
     const count = timeouts[seat] + 1;
     if (count >= MAX_CONSECUTIVE_TIMEOUTS) {
-      setTimeoutResult({ winner: opponentOf(seat), reason: 'timeout' });
+      setOverrideResult({ winner: opponentOf(seat), reason: 'timeout' });
       setTimeoutNotice(null);
       triggerHaptic('end');
       if (!settings.muted) playCue?.('end');
@@ -98,13 +108,13 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
     }
   };
 
-  const isHumanTurn = !isOver && (human === undefined || game.position.turn === human);
+  const isHumanTurn = !isOver && (human === undefined || activeSeat === human);
   const secondsLeft = useTurnCountdown({
-    enabled: !isOver,
+    enabled: !isOver && drawOffer === null,
     turnKey: `${gameId}-${game.history.length}`,
     onTimeout: handleTimeout,
   });
-  const isLow = isHumanTurn && secondsLeft <= URGENT_SECONDS;
+  const isLow = isHumanTurn && drawOffer === null && secondsLeft <= URGENT_SECONDS;
 
   const gameForComputer = isOver ? { ...game, result: game.result ?? { winner: null, reason: 'idle-limit' as const } } : game;
   const hasFailed = useComputer(opponent, gameForComputer, applyRequest, {
@@ -116,12 +126,71 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
     },
   });
 
+  const lastDeclined = drawDeclinedAt[activeSeat];
+  const isOnDrawCooldown = lastDeclined !== null && game.history.length - lastDeclined < DRAW_OFFER_COOLDOWN_PLIES;
+  const cannotOfferDraw =
+    isOver
+    || drawOffer !== null
+    || game.history.length < 2
+    || (human !== undefined && activeSeat !== human)
+    || isOnDrawCooldown;
+
+  const requestDraw = () => {
+    if (cannotOfferDraw) return;
+    setConfirming(false);
+    setDrawNotice(null);
+    setTimeoutNotice(null);
+    setDrawOffer({ from: activeSeat, pendingAi: opponent !== undefined });
+  };
+
+  const answerLocalDraw = (accepted: boolean) => {
+    if (!drawOffer || drawOffer.pendingAi) return;
+    if (accepted) {
+      setDrawOffer(null);
+      setOverrideResult({ winner: null, reason: 'agreement' });
+      setDrawNotice(null);
+      triggerHaptic('end');
+      if (!settings.muted) playCue?.('end');
+      return;
+    }
+    setDrawDeclinedAt((prev) => ({ ...prev, [drawOffer.from]: game.history.length }));
+    setDrawOffer(null);
+    setDrawNotice('對方不同意和棋');
+  };
+
+  const replyToAiDraw = useEffectEvent(() => {
+    if (!opponent || !drawOffer?.pendingAi) return;
+    if (shouldAcceptDarkDraw(game, opponentOf(opponent.human), opponent.level)) {
+      setDrawOffer(null);
+      setOverrideResult({ winner: null, reason: 'agreement' });
+      setDrawNotice(null);
+      triggerHaptic('end');
+      if (!settings.muted) playCue?.('end');
+      return;
+    }
+    setDrawDeclinedAt((prev) => ({ ...prev, [opponent.human]: game.history.length }));
+    setDrawOffer(null);
+    setDrawNotice('電腦不同意和棋');
+  });
+
+  const isPendingAiDraw = drawOffer?.pendingAi === true && opponent !== undefined;
+  useEffect(() => {
+    if (!isPendingAiDraw) return;
+    const timer = setTimeout(() => {
+      replyToAiDraw();
+    }, AI_DRAW_REPLY_MS);
+    return () => clearTimeout(timer);
+  }, [isPendingAiDraw]);
+
   const restart = () => {
     setGameId((id) => id + 1);
     setTable({ game: createDarkGame(), deal: deal() });
-    setTimeoutResult(null);
+    setOverrideResult(null);
     setTimeouts({ red: 0, black: 0 });
     setTimeoutNotice(null);
+    setDrawOffer(null);
+    setDrawNotice(null);
+    setDrawDeclinedAt({ red: null, black: null });
     setTelegraphed(null);
     setConfirming(false);
   };
@@ -152,9 +221,12 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
   const isRightTurn = !isOver && game.position.turn === topSeat;
   const note = darkNote(played);
   const turnText = statusText(played, activeResult, human);
-  const visibleStatus = activeResult
-    ? turnText
-    : [timeoutNotice ?? turnText, note].filter(Boolean).join(' · ');
+  const visibleStatus = drawOffer !== null
+    ? drawOffer.pendingAi ? '已向電腦求和，等待回覆…' : `${seatName(played, drawOffer.from)}提出求和，等待對方回應`
+    : activeResult
+      ? turnText
+      : [timeoutNotice ?? drawNotice ?? turnText, note].filter(Boolean).join(' · ');
+  const isStatusUrgent = isOver || Boolean(timeoutNotice) || Boolean(drawNotice) || drawOffer !== null || isDarkDrawNear(played);
 
   return (
     <main className="match match-dark match-dark-play">
@@ -173,7 +245,7 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
       </header>
       <DarkBoard
         game={game}
-        controls={human === undefined ? BOTH_SEATS : [human]}
+        controls={drawOffer !== null ? [] : human === undefined ? BOTH_SIDES_AND_SEATS : [human]}
         leftColor={colorIn(played, bottomSeat)}
         telegraphedSquare={telegraphedSquare}
         announcement={activeResult && headlineOf(played, activeResult)}
@@ -183,7 +255,7 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
         onSelect={handleSelect}
       />
       <footer className="dark-footer">
-        <p role="status" className={isOver || timeoutNotice ? 'dark-status is-urgent' : 'dark-status'}>
+        <p role="status" className={isStatusUrgent ? 'dark-status is-urgent' : 'dark-status'}>
           <span className="visually-hidden">{latestMove(played)}</span>
           {visibleStatus}
         </p>
@@ -194,8 +266,14 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
               <button type="button" className="is-primary" onClick={restart}>放棄並重新開始</button>
               <button type="button" onClick={() => setConfirming(false)}>繼續這局</button>
             </>
+          ) : drawOffer !== null && !drawOffer.pendingAi ? (
+            <>
+              <button type="button" className="is-primary" onClick={() => answerLocalDraw(true)}>同意和棋</button>
+              <button type="button" onClick={() => answerLocalDraw(false)}>拒絕</button>
+            </>
           ) : (
             <>
+              {!isOver && <button type="button" disabled={cannotOfferDraw} onClick={requestDraw}>求和</button>}
               <button type="button" className={isOver ? 'is-primary' : undefined} onClick={requestRestart}>
                 {isOver ? '再來一局' : '新對局'}
               </button>

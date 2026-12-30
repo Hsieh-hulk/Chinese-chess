@@ -1,5 +1,5 @@
 import type { MatchResult } from '@xiangqi/protocol';
-import type { Side } from '@xiangqi/rules';
+import { DARK_IDLE_LIMIT_PLIES, type Side } from '@xiangqi/rules';
 
 export const SIDE_NAMES: Readonly<Record<Side, string>> = { red: '紅方', black: '黑方' };
 
@@ -18,7 +18,7 @@ const REASONS: Readonly<Record<MatchResult['reason'], string>> = {
   'move-limit': '六十回合無吃子',
   'insufficient-material': '雙方皆無進攻子力',
   'all-captured': '對方棋子全被吃光',
-  'idle-limit': '連續 50 步沒有翻棋或吃子',
+  'idle-limit': `連續 ${DARK_IDLE_LIMIT_PLIES} 步沒有翻棋或吃子`,
   timeout: '超時判負',
   resign: '認輸',
   agreement: '雙方同意和棋',

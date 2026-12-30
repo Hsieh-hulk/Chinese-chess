@@ -53,4 +53,4 @@ export function chooseMove(game: Game, level: Level, options: ChooseOptions = {}
   return { from: fromOf(move), to: toOf(move) };
 }
 
-export { chooseDarkRequest } from './dark.ts';
+export { chooseDarkRequest, shouldAcceptDarkDraw } from './dark.ts';

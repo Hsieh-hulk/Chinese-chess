@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
-  colorOf, createDarkGame, createDeal, DARK_IDLE_LIMIT_PLIES, darkRequests, formatDarkRequest, formatDeal, parseDarkRequest,
-  parseDeal, playDark, recordDark, replayDark, resolveDark, type DarkGame, type DarkPosition, type Piece, type Side,
+  colorOf, createDarkGame, createDeal, DARK_IDLE_LIMIT_PLIES, DARK_REPETITION_LIMIT, darkRepetitionCount,
+  darkRequests, formatDarkRequest, formatDeal, parseDarkRequest, parseDeal, playDark, recordDark, replayDark,
+  resolveDark, type DarkGame, type DarkPosition, type Piece, type Side,
 } from '../src/index.ts';
 
 const LETTERS = { k: 'king', a: 'advisor', b: 'elephant', n: 'horse', r: 'rook', c: 'cannon', p: 'pawn' } as const;
@@ -115,8 +116,29 @@ describe('the end', () => {
   });
 
   test('too many plies without a flip or a capture is a draw', () => {
+    expect(DARK_IDLE_LIMIT_PLIES).toBe(40);
     const near = position('k....... ........ .R...... ........', '', { idlePlies: DARK_IDLE_LIMIT_PLIES - 1 });
     expect(play(createDarkGame(near), 'b1c1').result).toEqual({ winner: null, reason: 'idle-limit' });
+  });
+
+  test('threefold repetition ends the game in a draw and can be replayed', () => {
+    const start = createDarkGame(position('......k. ........ ........ R.......'));
+    const afterCycle1 = play(start, 'a0b0', 'g3h3', 'b0a0', 'h3g3');
+    expect(afterCycle1.result).toBeNull();
+    expect(darkRepetitionCount(afterCycle1)).toBe(2);
+    expect(DARK_REPETITION_LIMIT).toBe(3);
+
+    const afterCycle2 = play(afterCycle1, 'a0b0', 'g3h3', 'b0a0', 'h3g3');
+    expect(afterCycle2.result).toEqual({ winner: null, reason: 'repetition' });
+    expect(replayDark(recordDark(afterCycle2), start)).toEqual(afterCycle2);
+  });
+
+  test('repetition count resets after a capture or flip', () => {
+    const start = createDarkGame(position('k......? ........ .Rn..... ........', 'p'));
+    const repeated = play(start, 'b1a1', 'a3a2', 'a1b1', 'a2a3');
+    expect(darkRepetitionCount(repeated)).toBe(2);
+    expect(darkRepetitionCount(play(repeated, 'b1c1'))).toBe(1);
+    expect(darkRepetitionCount(play(repeated, 'h3=p'))).toBe(1);
   });
 
   test('flips and captures start that count again', () => {

@@ -1,7 +1,7 @@
 import type { MatchResult, Variant } from '@xiangqi/protocol';
 import {
-  colorOf, createDarkGame, createGame, DARK_IDLE_LIMIT_PLIES, parseDarkRequest, parseMove, playDark, playMove, recordDark, replayDark,
-  undoMoves, type DarkGame, type Game, type Side,
+  colorOf, createDarkGame, createGame, DARK_IDLE_LIMIT_PLIES, DARK_REPETITION_LIMIT, darkRepetitionCount,
+  parseDarkRequest, parseMove, playDark, playMove, recordDark, replayDark, undoMoves, type DarkGame, type Game, type Side,
 } from '@xiangqi/rules';
 import { resultHeadline, SEAT_NAMES, SIDE_NAMES } from './labels.ts';
 import { syncGame } from './online/syncGame.ts';
@@ -69,14 +69,30 @@ export function latestMove({ game }: Played): string | null {
   return latest ? `${SIDE_NAMES[latest.color ?? latest.side]}${latest.notation}。` : null;
 }
 
-/** Warn once a draw is this many plies away. */
-const IDLE_WARNING_PLIES = 20;
+/** Warn once an idle-move draw is this many plies away. */
+const IDLE_WARNING_PLIES = 10;
 
 /** What dark chess players keep an eye on; null for other games. */
 export function darkNote(played: Played): string | null {
   if (played.variant !== 'dark' || played.game.result) return null;
   const { hidden, idlePlies } = played.game.position;
-  const left = DARK_IDLE_LIMIT_PLIES - idlePlies;
   const facedown = hidden.length > 0 ? `還有 ${hidden.length} 枚沒翻開` : '棋子全部翻開了';
-  return left <= IDLE_WARNING_PLIES ? `${facedown}，再 ${left} 步沒有翻棋或吃子就和棋` : facedown;
+  const parts = [facedown];
+  if (idlePlies > 0) {
+    const left = DARK_IDLE_LIMIT_PLIES - idlePlies;
+    parts.push(
+      left <= IDLE_WARNING_PLIES
+        ? `空步 ${idlePlies}/${DARK_IDLE_LIMIT_PLIES}（再 ${left} 步和局）`
+        : `空步 ${idlePlies}/${DARK_IDLE_LIMIT_PLIES}`,
+    );
+  }
+  const repeats = darkRepetitionCount(played.game);
+  if (repeats >= 2) parts.push(`重複 ${repeats}/${DARK_REPETITION_LIMIT}`);
+  return parts.join(' · ');
+}
+
+/** Whether a dark chess game is approaching an automatic idle-limit or repetition draw. */
+export function isDarkDrawNear(played: Played): boolean {
+  if (played.variant !== 'dark' || played.game.result) return false;
+  return DARK_IDLE_LIMIT_PLIES - played.game.position.idlePlies <= IDLE_WARNING_PLIES || darkRepetitionCount(played.game) >= 2;
 }

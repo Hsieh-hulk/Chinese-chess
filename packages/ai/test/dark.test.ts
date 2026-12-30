@@ -1,8 +1,8 @@
 import {
-  createDarkGame, createDeal, darkRequests, formatDarkRequest, playDark, resolveDark, type DarkGame, type DarkPosition, type Piece,
+  createDarkGame, createDeal, darkRequests, formatDarkRequest, playDark, replayDark, resolveDark, type DarkGame, type DarkPosition, type Piece,
 } from '@xiangqi/rules';
 import { describe, expect, test } from 'vitest';
-import { chooseDarkRequest, LEVELS, type Level } from '../src/index.ts';
+import { chooseDarkRequest, LEVELS, shouldAcceptDarkDraw, type Level } from '../src/index.ts';
 
 const LETTERS = { k: 'king', a: 'advisor', b: 'elephant', n: 'horse', r: 'rook', c: 'cannon', p: 'pawn' } as const;
 const piece = (letter: string): Piece => ({
@@ -52,6 +52,23 @@ describe('dark chess computer', () => {
   test('answers nothing once the game is over', () => {
     const over = playDark(game('........ ........ .Rn..... ........'), { kind: 'move', from: 9, to: 10 });
     expect(over.ok && choose(over.game)).toBeNull();
+  });
+
+  test('avoids playing into a threefold repetition draw when winning', () => {
+    const start = game('......p. ........ ........ ..R.....');
+    const nearDraw = replayDark(['c0b0', 'g3h3', 'b0a0', 'h3g3', 'a0b0', 'g3h3', 'b0a0', 'h3g3'], start);
+    expect(nearDraw.result).toBeNull();
+    expect(choose(nearDraw, 'hard')).not.toBe('a0b0');
+  });
+
+  test('decides draw offers from public position and material', () => {
+    expect(shouldAcceptDarkDraw(createDarkGame(), 'black', 'medium')).toBe(false);
+    expect(shouldAcceptDarkDraw(game('k....... ........ ........ K.......', 'aAbBrRnNcCpP'), 'red', 'medium')).toBe(false);
+    expect(shouldAcceptDarkDraw(game('kr...... ........ ........ P.......'), 'red', 'hard')).toBe(true);
+    expect(shouldAcceptDarkDraw(game('r....... ........ ........ R.......', 'aA', { idlePlies: 12 }), 'red', 'medium')).toBe(true);
+    expect(shouldAcceptDarkDraw(game('p....... ........ ........ K.......'), 'red', 'hard')).toBe(true);
+    expect(shouldAcceptDarkDraw(game('p....... ........ ........ C.......'), 'red', 'hard')).toBe(true);
+    expect(shouldAcceptDarkDraw(game('p....... ........ ........ KR......'), 'red', 'hard')).toBe(false);
   });
 
   test('plays whole games by the rules, and the stronger level does better', () => {
