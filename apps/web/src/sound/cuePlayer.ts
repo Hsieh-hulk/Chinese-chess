@@ -79,6 +79,39 @@ const CUES: Readonly<Record<Cue, CueRecipe>> = {
     ],
     clicks: [{ filterFreq: 1650, q: 1.6, gain: 0.3, duration: 0.024 }],
   },
+  win: {
+    tones: [
+      ...WOOD_KNOCK,
+      { frequency: 392, gain: 0.26, decay: 0.75, delay: 0.06 },
+      { frequency: 523, gain: 0.26, decay: 0.85, delay: 0.18 },
+      { frequency: 659, gain: 0.25, decay: 1.0, delay: 0.3 },
+      { frequency: 784, gain: 0.24, decay: 1.35, delay: 0.44 },
+    ],
+    clicks: [{ filterFreq: 1750, q: 1.6, gain: 0.3, duration: 0.024 }],
+  },
+  lose: {
+    tones: [
+      { frequency: 170, endFrequency: 95, gain: 0.5, decay: 0.16 },
+      { frequency: 330, gain: 0.22, decay: 0.75, delay: 0.08 },
+      { frequency: 247, gain: 0.2, decay: 0.9, delay: 0.26 },
+      { frequency: 196, gain: 0.2, decay: 1.25, delay: 0.46 },
+    ],
+    clicks: [{ filterFreq: 1200, q: 1.5, gain: 0.26, duration: 0.024 }],
+  },
+  draw: {
+    tones: [
+      ...WOOD_KNOCK,
+      { frequency: 440, gain: 0.22, decay: 0.8, delay: 0.08 },
+      { frequency: 330, gain: 0.22, decay: 1.1, delay: 0.28 },
+    ],
+    clicks: [{ filterFreq: 1650, q: 1.6, gain: 0.28, duration: 0.024 }],
+  },
+  tick: {
+    tones: [
+      { frequency: 1400, endFrequency: 920, gain: 0.11, decay: 0.024, wave: 'triangle' },
+    ],
+    clicks: [{ filterFreq: 2800, q: 2.5, gain: 0.1, duration: 0.014 }],
+  },
 };
 
 const UNIQUE_CLICK_DURATIONS = [...new Set(

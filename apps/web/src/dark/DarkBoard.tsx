@@ -85,8 +85,12 @@ export interface DarkBoardProps {
   readonly leftColor?: Side | null;
   /** Briefly highlights a piece the computer is about to move. */
   readonly telegraphedSquare?: number | null;
+  /** Highlights suggested squares returned by an AI hint request. */
+  readonly hintSquares?: readonly number[];
   /** Shown across the board once the game is over. */
   readonly announcement: string | null;
+  /** Optional subtitle shown on the end-of-game result card. */
+  readonly resultDetail?: string | null;
   /** Set when the game ended for a reason outside the rules, such as time. */
   readonly isOver?: boolean;
   /** Asks for a second tap before a piece is turned up or moved. */
@@ -103,7 +107,9 @@ export function DarkBoard({
   bottomColor = null,
   leftColor = null,
   telegraphedSquare = null,
+  hintSquares = [],
   announcement,
+  resultDetail = null,
   isOver = game.result !== null,
   confirmMoves = false,
   onRequest,
@@ -115,6 +121,7 @@ export function DarkBoard({
   const dragNodeRef = useRef<HTMLDivElement>(null);
   const [selection, setSelection] = useState<{ square: number; position: DarkGame['position'] } | null>(null);
   const [proposal, setProposal] = useState<{ request: DarkRequest; position: DarkGame['position'] } | null>(null);
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   // Both belong to the position they were made in.
   const selected = selection?.position === position ? selection.square : null;
   const proposed = proposal?.position === position ? proposal.request : null;
@@ -297,6 +304,8 @@ export function DarkBoard({
   const liftedSquare = selected ?? telegraphedSquare;
   const justFlippedCenter = justFlippedSquare !== null ? centerOf(justFlippedSquare) : null;
   const justCapturedCenter = justCapturedSquare !== null ? centerOf(justCapturedSquare) : null;
+  const resultKey = isOver && announcement ? `${game.history.length}|${announcement}` : null;
+  const showResultCard = resultKey !== null && dismissedKey !== resultKey;
   const leftCaptor: Side = leftColor ?? bottomColor ?? 'red';
   const rightCaptor = opponentOf(leftCaptor);
 
@@ -322,6 +331,30 @@ export function DarkBoard({
         {lastSquares.map((square) => {
           const { x, y } = centerOf(square);
           return <path key={square} className="last-move" d={cornerBracketsPath(x, y, CELL * 0.88)} />;
+        })}
+
+        {lastAction?.kind === 'move' && (
+          <circle
+            className="last-move-origin"
+            cx={centerOf(lastAction.from).x}
+            cy={centerOf(lastAction.from).y}
+            r={CELL * 0.13}
+            aria-hidden="true"
+          />
+        )}
+
+        {hintSquares.map((sq) => {
+          const { x, y } = centerOf(sq);
+          return (
+            <circle
+              key={`hint-sq-${sq}`}
+              className="hint-suggestion"
+              cx={x}
+              cy={y}
+              r={PIECE_RADIUS + 5}
+              aria-hidden="true"
+            />
+          );
         })}
 
         {[...targets].filter((square) => proposed?.kind !== 'move' || square !== proposed.to).map((square) => {
@@ -434,7 +467,7 @@ export function DarkBoard({
             );
           })}
         </div>
-        {(justFlippedCenter !== null || justCapturedCenter !== null || announcement) && (
+        {(justFlippedCenter !== null || justCapturedCenter !== null) && (
           <div className="board-fx-layer" aria-hidden="true">
             {justFlippedCenter !== null && (
               <span
@@ -463,9 +496,21 @@ export function DarkBoard({
                 <span className="capture-ring-inner" />
               </div>
             )}
-            {announcement && (
-              <div className="board-announcement announcement">{announcement}</div>
-            )}
+          </div>
+        )}
+        {showResultCard && (
+          <div className="match-result-overlay">
+            <div className="match-result-card">
+              <p className="match-result-title">{announcement}</p>
+              {resultDetail && <p className="match-result-detail">{resultDetail}</p>}
+              <button
+                type="button"
+                className="match-result-dismiss"
+                onClick={() => setDismissedKey(resultKey)}
+              >
+                查看棋盤
+              </button>
+            </div>
           </div>
         )}
       </div>

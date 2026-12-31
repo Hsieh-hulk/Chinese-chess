@@ -47,9 +47,9 @@ export function App({ connection, playCue, staticOnly = STATIC_ONLY }: AppProps)
     }
   }, [staticOnly]);
   const renderPage = () => {
-    if (route.page === 'local') return <LocalGame playCue={playCue} />;
+    if (route.page === 'local') return <LocalGame sessionKey="xiangqi-local" playCue={playCue} />;
     if (route.page === 'computer') return <ComputerPage playCue={playCue} />;
-    if (route.page === 'dark') return <DarkLocalGame playCue={playCue} />;
+    if (route.page === 'dark') return <DarkLocalGame sessionKey="dark-local" playCue={playCue} />;
     if (route.page === 'dark-computer') return <DarkComputerPage playCue={playCue} />;
     if (staticOnly) return <Home connection={connection} staticOnly={staticOnly} />;
     switch (route.page) {

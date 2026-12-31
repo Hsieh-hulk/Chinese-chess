@@ -1,12 +1,12 @@
 import { createGame, parseSquare, replayGame, START_FEN, undoMoves, type Piece } from '@xiangqi/rules';
 import { describe, expect, test } from 'vitest';
-import { capturedPieces } from '../src/board/captured.ts';
+import { capturedPieces, materialAdvantage } from '../src/board/captured.ts';
 import { CELL, pointToSquare, squareToPoint, VIEW_HEIGHT, VIEW_WIDTH } from '../src/board/geometry.ts';
 import { clientToSvgPoint, resolveActionableSquare, resolveTargetSquare } from '../src/board/touchTarget.ts';
 import { trackPieces } from '../src/board/trackPieces.ts';
 import { cornerBracketsPath, verticalGrainPaths } from '../src/board/BoardSurface.tsx';
 import { pieceTransform } from '../src/board/BoardPiece.tsx';
-import { cueFor } from '../src/sound/cues.ts';
+import { cueFor, endCueFor } from '../src/sound/cues.ts';
 import { pointToDarkSquare } from '../src/dark/DarkBoard.tsx';
 
 const square = (text: string) => parseSquare(text)!;
@@ -64,6 +64,14 @@ describe('sound cues', () => {
   test('a game without moves is silent', () => {
     expect(cueFor(createGame())).toBeNull();
   });
+
+  test('endCueFor distinguishes win, lose, draw, and spectator end cues', () => {
+    expect(endCueFor({ winner: 'red' })).toBe('end');
+    expect(endCueFor({ winner: null })).toBe('end');
+    expect(endCueFor({ winner: null }, 'red')).toBe('draw');
+    expect(endCueFor({ winner: 'red' }, 'red')).toBe('win');
+    expect(endCueFor({ winner: 'black' }, 'red')).toBe('lose');
+  });
 });
 
 describe('capturedPieces', () => {
@@ -87,6 +95,18 @@ describe('capturedPieces', () => {
     expect(result.red.map((piece) => piece.type)).toEqual(['king', 'advisor', 'rook', 'pawn']);
     expect(result.black.map((piece) => piece.type)).toEqual(['king', 'horse', 'cannon']);
     expect(history).toEqual(snapshot);
+  });
+
+  test('computes materialAdvantage from captured piece weights', () => {
+    expect(materialAdvantage({ red: [], black: [] })).toEqual({ red: 0, black: 0 });
+    expect(materialAdvantage({
+      red: [{ side: 'black', type: 'rook' }, { side: 'black', type: 'pawn' }],
+      black: [{ side: 'red', type: 'cannon' }],
+    })).toEqual({ red: 5, black: 0 });
+    expect(materialAdvantage({
+      red: [{ side: 'black', type: 'pawn' }],
+      black: [{ side: 'red', type: 'horse' }, { side: 'red', type: 'advisor' }],
+    })).toEqual({ red: 0, black: 5 });
   });
 });
 

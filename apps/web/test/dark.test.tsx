@@ -8,6 +8,7 @@ import type { DarkComputer } from '../src/computer/computer.ts';
 import { DarkBoard, pointToDarkSquare } from '../src/dark/DarkBoard.tsx';
 import { DarkComputerPage } from '../src/dark/DarkComputerPage.tsx';
 import { DarkLocalGame } from '../src/dark/DarkLocalGame.tsx';
+import { saveDarkSession } from '../src/localSession.ts';
 import { createFakeConnection, NOW, snapshot } from './fakeConnection.ts';
 
 /** a0 to h0 hold K A A B B R R N, a1 a red horse; the black pieces lie on ranks 2 and 3, a king on a2. */
@@ -500,6 +501,38 @@ describe('against the computer', () => {
     await waitFor(() => expect(status()).toContain('和棋，雙方同意和棋'), { timeout: 4_000 });
     expect(button('再來一局')).toBeTruthy();
   }, 15_000);
+
+  test('supports dark AI hint without leaking deal and opens piece tracker dialog', async () => {
+    const choose = start(['a2'], '先手');
+    fireEvent.click(button('提示'));
+    await waitFor(() => expect(status()).toContain('建議：翻開 a2'));
+    expect(JSON.stringify(choose.mock.calls[0])).not.toContain('deal');
+    expect(document.querySelectorAll('.hint-suggestion')).toHaveLength(1);
+
+    fireEvent.click(button('記牌'));
+    const table = within(screen.getByRole('table'));
+    expect(table.getByText('帥')).toBeTruthy();
+    expect(table.getByText('將')).toBeTruthy();
+    expect(table.getAllByText('1（未翻 1）')).toHaveLength(2);
+    fireEvent.click(button('不限時'));
+    fireEvent.click(button('關閉'));
+    expect(screen.getByRole('timer', { name: '不限時' }).textContent).toBe('∞');
+  });
+
+  test('resumes saved dark AI session and allows dismissing end result card', () => {
+    saveDarkSession('dark-computer', {
+      deal: DEAL,
+      moves: ['a0=K', 'a2=k'],
+      human: 'red',
+      level: 'medium',
+      turnSeconds: 45,
+    });
+    const choose = vi.fn<DarkComputer['choose']>(async () => null);
+    render(<DarkComputerPage createComputer={() => ({ choose, close: vi.fn() })} />);
+    fireEvent.click(button('繼續上次對局'));
+    expect(screen.getByRole('button', { name: '紅方帥 a0' })).toBeTruthy();
+    expect(screen.getByRole('timer', { name: '剩餘秒數' }).textContent).toBe('45');
+  });
 });
 
 describe('online', () => {

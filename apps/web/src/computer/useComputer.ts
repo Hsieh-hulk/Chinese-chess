@@ -85,18 +85,31 @@ interface Turned {
   readonly result: object | null;
 }
 
-/** Asks the computer for a move whenever it is its turn. Returns whether it has failed. */
+export interface ComputerHook<Choice> {
+  readonly hasFailed: boolean;
+  readonly hint: Choice | null;
+  readonly isHinting: boolean;
+  readonly requestHint: () => void;
+}
+
+/** Asks the computer for a move whenever it is its turn, and offers on-demand hints on the player's turn. */
 export function useComputer<Played extends Turned, Choice>(
   opponent: Opponent<Played, Choice> | undefined,
   game: Played,
   onMove: (choice: Choice) => void,
   options?: ComputerPacingOptions<Choice, Played>,
-): boolean {
+): ComputerHook<Choice> {
   const [hasFailed, setHasFailed] = useState(false);
+  const [hintState, setHintState] = useState<{ readonly ply: number; readonly choice: Choice } | null>(null);
+  const [hintingPly, setHintingPly] = useState<number | null>(null);
   const computer = useRef<Thinker<Played, Choice> | null>(null);
+  const isMountedRef = useRef(true);
+  const ply = game.history?.length ?? 0;
+  const plyRef = useRef(ply);
   const createComputer = opponent?.createComputer;
   const level = opponent?.level;
   const isItsTurn = opponent !== undefined && !game.result && game.position.turn !== opponent.human;
+  const isHumanTurn = opponent !== undefined && !game.result && game.position.turn === opponent.human;
   const answer = useEffectEvent(onMove);
   const assess = useEffectEvent((currentGame: Played, choice: Choice): ThinkSituation =>
     options?.assessSituation
@@ -109,10 +122,24 @@ export function useComputer<Played extends Turned, Choice>(
   const hasTelegraph = options?.onTelegraph !== undefined;
 
   useEffect(() => {
+    plyRef.current = ply;
+  }, [ply]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!createComputer) return;
     const created = createComputer();
     computer.current = created;
-    return () => created.close();
+    return () => {
+      created.close();
+      if (computer.current === created) computer.current = null;
+    };
   }, [createComputer]);
 
   useEffect(() => {
@@ -154,5 +181,27 @@ export function useComputer<Played extends Turned, Choice>(
     };
   }, [isItsTurn, level, game, hasTelegraph]);
 
-  return hasFailed;
+  const requestHint = () => {
+    if (!isHumanTurn || !computer.current) return;
+    const requestedPly = ply;
+    setHintingPly(requestedPly);
+    computer.current.choose(game, 'medium').then(
+      (choice) => {
+        if (!isMountedRef.current || plyRef.current !== requestedPly) return;
+        setHintingPly(null);
+        if (choice) setHintState({ ply: requestedPly, choice });
+      },
+      (error: unknown) => {
+        console.error('Could not compute a hint', error);
+        if (isMountedRef.current && plyRef.current === requestedPly) setHintingPly(null);
+      },
+    );
+  };
+
+  return {
+    hasFailed,
+    hint: hintState?.ply === ply ? hintState.choice : null,
+    isHinting: hintingPly === ply,
+    requestHint,
+  };
 }

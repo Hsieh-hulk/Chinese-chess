@@ -26,6 +26,12 @@ const warmUpAudio = () => {
 window.addEventListener('click', warmUpAudio, { capture: true, passive: true });
 window.addEventListener('keydown', warmUpAudio, { capture: true, passive: true });
 
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
+  });
+}
+
 createRoot(root).render(
   <StrictMode>
     <ErrorBoundary>

@@ -7,6 +7,12 @@ export const TURN_SECONDS = 20;
 export const URGENT_SECONDS = 5;
 export const MAX_CONSECUTIVE_TIMEOUTS = 3;
 
+export const TURN_SECOND_OPTIONS = [
+  { value: 20, label: '20 秒' },
+  { value: 45, label: '45 秒' },
+  { value: 0, label: '不限時' },
+] as const;
+
 const TICK_MS = 200;
 
 const DARK_RANK_VALUE: Readonly<Record<PieceType, number>> = {

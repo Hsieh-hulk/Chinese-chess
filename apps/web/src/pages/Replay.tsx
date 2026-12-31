@@ -13,7 +13,13 @@ import { PlayerBar } from '../PlayerBar.tsx';
 import { Link } from '../router.tsx';
 import { cueFor, type Cue } from '../sound/cues.ts';
 
-const AUTOPLAY_MS = 1_200;
+const SPEED_OPTIONS = [1, 2, 0.5] as const;
+type PlaybackSpeed = (typeof SPEED_OPTIONS)[number];
+const SPEED_MS: Readonly<Record<PlaybackSpeed, number>> = {
+  1: 1_200,
+  2: 600,
+  0.5: 2_000,
+};
 
 type PlayCue = ((cue: Cue) => void) | undefined;
 
@@ -46,15 +52,36 @@ function download(name: string, text: string): void {
 function useStep(total: number) {
   const [step, setStep] = useState(total);
   const [autoplay, setAutoplay] = useState(false);
+  const [speed, setSpeed] = useState<PlaybackSpeed>(1);
   const isPlaying = autoplay && step < total;
   const go = (to: number) => {
     setAutoplay(false);
     setStep(Math.min(total, Math.max(0, to)));
   };
 
+  const togglePlay = () => {
+    if (!isPlaying && step === total) setStep(0);
+    setAutoplay(!isPlaying);
+  };
+
+  const cycleSpeed = () => {
+    const index = SPEED_OPTIONS.indexOf(speed);
+    setSpeed(SPEED_OPTIONS[(index + 1) % SPEED_OPTIONS.length]!);
+  };
+
   const handleKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === 'ArrowLeft') go(step - 1);
-    if (event.key === 'ArrowRight') go(step + 1);
+    else if (event.key === 'ArrowRight') go(step + 1);
+    else if (event.key === 'Home') go(0);
+    else if (event.key === 'End') go(total);
+    else if (event.key === ' ') {
+      const target = event.target;
+      if (target instanceof HTMLElement && ['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) {
+        return;
+      }
+      event.preventDefault();
+      togglePlay();
+    }
   });
   useEffect(() => {
     const listen = (event: KeyboardEvent) => handleKey(event);
@@ -64,15 +91,11 @@ function useStep(total: number) {
 
   useEffect(() => {
     if (!isPlaying) return;
-    const timer = setInterval(() => setStep((shown) => Math.min(total, shown + 1)), AUTOPLAY_MS);
+    const timer = setInterval(() => setStep((shown) => Math.min(total, shown + 1)), SPEED_MS[speed]);
     return () => clearInterval(timer);
-  }, [isPlaying, total]);
+  }, [isPlaying, total, speed]);
 
-  const togglePlay = () => {
-    if (!isPlaying && step === total) setStep(0);
-    setAutoplay(!isPlaying);
-  };
-  return { step, isPlaying, go, togglePlay };
+  return { step, isPlaying, speed, go, togglePlay, cycleSpeed };
 }
 
 /** Ways to take a xiangqi game elsewhere. Dark chess has no common format for it. */
@@ -104,7 +127,7 @@ function ExportButtons({ match, full, game, step }: { match: MatchDetail; full: 
 function ReplayBoard({ match, playCue }: { match: MatchDetail; playCue: PlayCue }) {
   const full = useMemo(() => syncPlayed(null, match), [match]);
   const total = full.game.history.length;
-  const { step, isPlaying, go, togglePlay } = useStep(total);
+  const { step, isPlaying, speed, go, togglePlay, cycleSpeed } = useStep(total);
   const settings = useBoardSettings();
   const played = useMemo(() => rewind(full, step), [full, step]);
   const { result } = match;
@@ -129,6 +152,7 @@ function ReplayBoard({ match, playCue }: { match: MatchDetail; playCue: PlayCue 
         bottomColor={colorIn(full, bottomSide)}
         controls={[]}
         announcement={isAtEnd ? headline : null}
+        resultDetail={isAtEnd ? resultReason(result) : null}
         isOver={isAtEnd}
       />
       <ReplayPlayer match={match} played={full} side={bottomSide} />
@@ -144,10 +168,12 @@ function ReplayBoard({ match, playCue }: { match: MatchDetail; playCue: PlayCue 
         <button type="button" disabled={isAtEnd} onClick={() => go(step + 1)}>下一步</button>
         <button type="button" disabled={isAtEnd} onClick={() => go(total)}>終局</button>
         <button type="button" className="is-primary" onClick={togglePlay}>{isPlaying ? '暫停' : '自動播放'}</button>
+        <button type="button" onClick={cycleSpeed}>{`速度 ${speed}×`}</button>
         {full.variant === 'xiangqi' && played.variant === 'xiangqi' && (
           <ExportButtons match={match} full={full.game} game={played.game} step={step} />
         )}
         <SettingsButtons settings={settings} canMove={false} canTurn={!isDark} />
+        <Link to="/" className="button">回大廳</Link>
       </div>
     </main>
   );

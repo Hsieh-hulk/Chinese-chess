@@ -206,4 +206,50 @@ describe('LocalGame', () => {
       vi.useRealTimers();
     }
   });
+
+  test('shows check king halo, capture burst, and material advantage badge', () => {
+    const { container } = render(<LocalGame initialFen="4k4/9/9/9/R8/9/9/9/9/5K3 w - - 0 1" />);
+    move('紅方俥 a5', '走到 e5');
+    expect(container.querySelector('.check-king-halo')).toBeTruthy();
+
+    cleanup();
+    const captureView = render(<LocalGame />);
+    move('紅方炮 h2', '走到 e2');
+    move('黑方馬 h9', '走到 g7');
+    move('紅方炮 e2', '走到 e6，吃卒');
+    expect(captureView.container.querySelector('.capture-burst')).toBeTruthy();
+    expect(within(screen.getByRole('complementary', { name: '紅方吃子' })).getByText('+1')).toBeTruthy();
+  });
+
+  test('supports dismissible result card and post-match inline review controls', () => {
+    const { container } = render(<LocalGame initialFen="3k5/R8/9/9/9/9/9/9/9/1R2K4 w - - 0 1" />);
+    move('紅方俥 b0', '走到 b9');
+    expect(container.querySelector('.match-result-card')).toBeTruthy();
+    fireEvent.click(button('查看棋盤'));
+    expect(container.querySelector('.match-result-card')).toBeNull();
+
+    const review = within(screen.getByRole('group', { name: '復盤控制' }));
+    fireEvent.click(review.getByRole('button', { name: '開局' }));
+    expect(review.getByRole('button', { name: '開局' })).toHaveProperty('disabled', true);
+    expect(review.getByRole('button', { name: '下一步' })).toHaveProperty('disabled', false);
+    fireEvent.click(review.getByRole('button', { name: '下一步' }));
+    expect(review.getByRole('button', { name: '下一步' })).toHaveProperty('disabled', true);
+    fireEvent.click(review.getByRole('button', { name: '上一步' }));
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(review.getByRole('button', { name: '終局' })).toHaveProperty('disabled', true);
+    fireEvent.keyDown(window, { key: 'Home' });
+    expect(review.getByRole('button', { name: '開局' })).toHaveProperty('disabled', true);
+    fireEvent.keyDown(window, { key: 'End' });
+    expect(review.getByRole('button', { name: '終局' })).toHaveProperty('disabled', true);
+  });
+
+  test('opens settings dialog to switch board theme and set unlimited timer', () => {
+    render(<LocalGame />);
+    fireEvent.click(button('設定'));
+    fireEvent.click(button('墨韻夜盤'));
+    expect(document.documentElement.dataset.boardTheme).toBe('slate');
+    fireEvent.click(button('不限時'));
+    fireEvent.click(button('關閉'));
+    expect(screen.getByLabelText('不限時').textContent).toBe('∞');
+  });
 });

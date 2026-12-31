@@ -171,4 +171,38 @@ describe('replay', () => {
     await show({ 'match:get': () => ({ ok: false, error: 'match-not-found' }) });
     expect(screen.getByText(/找不到這局棋/)).toBeTruthy();
   });
+
+  test('toggles playback speed and supports Home, End, and Space shortcuts', async () => {
+    await show({ 'match:get': () => ({ ok: true, match: detail }) });
+    fireEvent.keyDown(window, { key: 'Home' });
+    expect(step()).toContain('第 0 步');
+    fireEvent.keyDown(window, { key: 'End' });
+    expect(step()).toContain('第 3 步');
+
+    const speed = button('速度 1×');
+    fireEvent.click(speed);
+    expect(button('速度 2×')).toBeTruthy();
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(button('暫停')).toBeTruthy();
+    act(() => void vi.advanceTimersByTime(600));
+    expect(step()).toContain('第 1 步');
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(button('自動播放')).toBeTruthy();
+    fireEvent.click(button('速度 2×'));
+    expect(button('速度 0.5×')).toBeTruthy();
+  });
+});
+
+describe('waiting room', () => {
+  test('copies the raw room code when requested', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    open('/room/884920');
+    await show({
+      'room:join': () => ({ ok: true, room: snapshot({ status: 'waiting' }) }),
+    });
+    await act(async () => void fireEvent.click(button('複製房號')));
+    expect(writeText).toHaveBeenCalledWith('884920');
+    expect(button('已複製房號')).toBeTruthy();
+  });
 });

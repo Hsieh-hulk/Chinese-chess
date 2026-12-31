@@ -6,6 +6,8 @@ import type { Computer } from '../src/computer/computer.ts';
 import {
   assessDarkSituation, assessXiangqiSituation, humanPickupMs, humanThinkMs, MAX_THINK_MS,
 } from '../src/computer/useComputer.ts';
+import { saveXiangqiSession } from '../src/localSession.ts';
+import { readLocalStats, summarizeVariantStats } from '../src/localStats.ts';
 import { ComputerPage } from '../src/pages/ComputerPage.tsx';
 
 beforeEach(() => {
@@ -184,4 +186,49 @@ test('leaving the page stops the computer', () => {
   const { close, view } = start([]);
   view.unmount();
   expect(close).toHaveBeenCalled();
+});
+
+test('supports AI hint highlighting that clears after moving', async () => {
+  const { choose } = start(['h2e2', 'h9g7']);
+  fireEvent.click(button('提示'));
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(choose).toHaveBeenCalledWith(expect.anything(), 'medium');
+  expect(status()).toContain('建議：炮二平五');
+  expect(document.querySelectorAll('.hint-suggestion')).toHaveLength(2);
+  fireEvent.click(button('紅方炮 h2'));
+  fireEvent.click(button('走到 e2'));
+  expect(document.querySelectorAll('.hint-suggestion')).toHaveLength(0);
+});
+
+test('supports resign confirmation and records local AI loss stats', () => {
+  const { playCue } = start([]);
+  fireEvent.click(button('認輸'));
+  fireEvent.click(button('確定認輸'));
+  expect(status()).toContain('黑方獲勝，認輸');
+  expect(playCue).toHaveBeenLastCalledWith('lose');
+  expect(summarizeVariantStats(readLocalStats(), 'xiangqi', 'hard')).toEqual({
+    wins: 0, losses: 1, draws: 0, total: 1, winRate: 0,
+  });
+});
+
+test('shows saved stats, unlimited timer option, and resumes saved AI session', () => {
+  saveXiangqiSession('xiangqi-computer', {
+    initialFen: 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1',
+    moves: ['h2e2', 'h9g7'],
+    human: 'red',
+    level: 'hard',
+    turnSeconds: 0,
+  });
+  localStorage.setItem('xiangqi-local-stats', JSON.stringify({
+    xiangqi: { easy: { wins: 2, losses: 1, draws: 0 }, medium: { wins: 0, losses: 0, draws: 0 }, hard: { wins: 0, losses: 0, draws: 0 } },
+    dark: { easy: { wins: 0, losses: 0, draws: 0 }, medium: { wins: 0, losses: 0, draws: 0 }, hard: { wins: 0, losses: 0, draws: 0 } },
+  }));
+  const choose = vi.fn<Computer['choose']>(async () => null);
+  render(<ComputerPage createComputer={() => ({ choose, close: vi.fn() })} />);
+  expect(screen.getByText(/本機人機戰績：2 勝 1 負 0 和/)).toBeTruthy();
+  fireEvent.click(button('繼續上次對局'));
+  expect(record().getByText('炮二平五')).toBeTruthy();
+  expect(screen.getByLabelText('不限時').textContent).toBe('∞');
 });

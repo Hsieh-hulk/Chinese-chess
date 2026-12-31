@@ -1,12 +1,14 @@
 import { MIN_RATED_PLIES, phraseText, readClock, type OfferKind, type RoomSnapshot } from '@xiangqi/protocol';
 import { opponentOf, type Side } from '@xiangqi/rules';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { PlayedBoard } from '../board/PlayedBoard.tsx';
 import { SettingsButtons, useBoardSettings } from '../boardSettings.tsx';
+import { GameInfoDialog } from '../GameInfoDialog.tsx';
 import { resultReason, signed } from '../labels.ts';
 import { MoveList } from '../MoveList.tsx';
 import { anticipate, colorIn, darkNote, GAME_NAMES, headlineOf, isInCheck, latestMove, type Played } from '../played.ts';
 import { Link } from '../router.tsx';
+import { triggerHaptic } from '../sound/haptics.ts';
 import { errorMessage } from './errors.ts';
 import { MatchActions } from './MatchActions.tsx';
 import { OnlinePlayer } from './OnlinePlayer.tsx';
@@ -62,13 +64,19 @@ interface OnlineMatchProps {
 export function OnlineMatch({ connection, client, state, room, playCue }: OnlineMatchProps) {
   const { you, result } = room;
   const settings = useBoardSettings();
+  const [infoOpen, setInfoOpen] = useState(false);
   const serverNow = useNow(room.status === 'playing') + state.clockOffset;
 
   // Show the own move at once; the server's record replaces it as soon as it arrives.
   const played = state.pending ? anticipate(state.played, state.pending.move) : state.played;
   const { game } = played;
   const isOver = room.status === 'finished' || game.result !== null;
-  useMatchSounds(game, isOver, settings.muted ? undefined : playCue);
+  useMatchSounds(game, isOver, settings.muted ? undefined : playCue, { result, viewer: you });
+
+  const handleSelect = () => {
+    triggerHaptic('select');
+    if (!settings.muted) playCue?.('select');
+  };
 
   const { heard, say, error: phraseError } = usePhrases(connection, room.code, PHRASE_MS);
   const spoken = heard.at(-1);
@@ -131,9 +139,11 @@ export function OnlineMatch({ connection, client, state, room, playCue }: Online
           bottomColor={colorIn(played, bottomSide)}
           controls={canMove ? [you] : []}
           announcement={result ? headlineOf(played, result) : null}
+          resultDetail={result ? resultReason(result) : null}
           isOver={isOver}
           confirmMoves={settings.confirmMoves}
           onPlay={(move) => client.playMove(move)}
+          onSelect={handleSelect}
         />
         <footer className="dark-footer">
           <div className="dark-status-group">
@@ -150,9 +160,19 @@ export function OnlineMatch({ connection, client, state, room, playCue }: Online
             <MatchActions client={client} room={room} />
             <PhraseMenu onSay={(phrase) => void say(phrase)} />
             <SettingsButtons settings={settings} canMove={room.status === 'playing'} canTurn={false} />
+            <button type="button" onClick={() => setInfoOpen(true)}>記牌</button>
             {room.status !== 'playing' && <Link to="/" className="button">回大廳</Link>}
           </div>
         </footer>
+        {played.variant === 'dark' && (
+          <GameInfoDialog
+            open={infoOpen}
+            onClose={() => setInfoOpen(false)}
+            variant="dark"
+            darkGame={played.game}
+            settings={settings}
+          />
+        )}
       </main>
     );
   }
@@ -167,9 +187,11 @@ export function OnlineMatch({ connection, client, state, room, playCue }: Online
         bottomColor={colorIn(played, bottomSide)}
         controls={canMove ? [you] : []}
         announcement={result ? headlineOf(played, result) : inCheck ? '將軍' : null}
+        resultDetail={result ? resultReason(result) : null}
         isOver={isOver}
         confirmMoves={settings.confirmMoves}
         onPlay={(move) => client.playMove(move)}
+        onSelect={handleSelect}
       />
       <OnlinePlayer room={room} you={you} side={bottomSide} color={colorIn(played, bottomSide)} serverNow={serverNow} />
       <section className="record" aria-label="對局紀錄">
@@ -188,7 +210,15 @@ export function OnlineMatch({ connection, client, state, room, playCue }: Online
         <MatchActions client={client} room={room} />
         <PhraseMenu onSay={(phrase) => void say(phrase)} />
         <SettingsButtons settings={settings} canMove={room.status === 'playing'} canTurn />
+        <button type="button" onClick={() => setInfoOpen(true)}>設定</button>
+        {room.status !== 'playing' && <Link to="/" className="button">回大廳</Link>}
       </div>
+      <GameInfoDialog
+        open={infoOpen}
+        onClose={() => setInfoOpen(false)}
+        variant="xiangqi"
+        settings={settings}
+      />
     </main>
   );
 }

@@ -128,7 +128,7 @@ describe('room', () => {
       answer({ ok: true });
     });
     expect(status()).toContain('等待對方');
-    expect(room.playCue).toHaveBeenCalledExactlyOnceWith('move');
+    expect(room.playCue.mock.calls).toEqual([['select'], ['move']]);
   });
 
   test('a refused move is taken back', async () => {
@@ -218,9 +218,19 @@ describe('room', () => {
     const room = await openRoom();
     act(() => room.announce(snapshot({ status: 'finished', result: { winner: 'red', reason: 'timeout' } })));
     expect(status()).toMatch(/紅方獲勝.*超時/);
-    expect(room.playCue).toHaveBeenCalledExactlyOnceWith('end');
+    expect(room.playCue).toHaveBeenCalledExactlyOnceWith('win');
+    expect(screen.getByRole('link', { name: '回大廳' }).getAttribute('href')).toBe('/');
     await act(async () => void fireEvent.click(button('再來一局')));
     expect(room.sent.at(-1)).toEqual({ name: 'game:offer', payload: { code: '884920', kind: 'rematch' } });
+  });
+
+  test.each([
+    ['black', 'lose'],
+    [null, 'draw'],
+  ] as const)('plays %s end cue for winner %s', async (winner, expectedCue) => {
+    const room = await openRoom();
+    act(() => room.announce(snapshot({ status: 'finished', result: { winner, reason: winner ? 'resign' : 'agreement' } })));
+    expect(room.playCue).toHaveBeenCalledExactlyOnceWith(expectedCue);
   });
 
   test('a pending move is dropped when the position has changed underneath it', async () => {

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import { SIDE_NAMES } from '../labels.ts';
 import { BoardPiece, pieceTransform } from './BoardPiece.tsx';
 import { BoardSurface, cornerBracketsPath, PieceDefs, preloadPieceFonts } from './BoardSurface.tsx';
-import { capturedPieces } from './captured.ts';
+import { capturedPieces, materialAdvantage } from './captured.ts';
 import { CapturedTray } from './CapturedTray.tsx';
 import {
   CELL, columnX, pointToSquare, rowY, squareToPoint, VIEW_HEIGHT, VIEW_WIDTH,
@@ -28,8 +28,12 @@ export interface BoardProps {
   readonly controls: readonly Side[];
   /** Briefly highlights a piece the computer is about to move. */
   readonly telegraphedSquare?: number | null;
+  /** Highlights suggested squares returned by an AI hint request. */
+  readonly hintSquares?: readonly number[];
   /** Shown across the river, briefly unless the game is over. */
   readonly announcement: string | null;
+  /** Optional subtitle shown on the end-of-game result card. */
+  readonly resultDetail?: string | null;
   /** Set when the game ended for a reason outside the rules, such as time. */
   readonly isOver?: boolean;
   /** Asks for a second tap on the target before a move is played. */
@@ -41,12 +45,23 @@ export interface BoardProps {
 const RIVER_Y = (rowY(4) + rowY(5)) / 2;
 
 export function Board({
-  game, flipped, controls, telegraphedSquare = null, announcement, isOver = game.result !== null, confirmMoves = false, onMove, onSelect,
+  game,
+  flipped,
+  controls,
+  telegraphedSquare = null,
+  hintSquares = [],
+  announcement,
+  resultDetail = null,
+  isOver = game.result !== null,
+  confirmMoves = false,
+  onMove,
+  onSelect,
 }: BoardProps) {
   const { position } = game;
   const svgRef = useRef<SVGSVGElement>(null);
   const dragNodeRef = useRef<HTMLDivElement>(null);
   const [selection, setSelection] = useState<{ square: number; position: Game['position'] } | null>(null);
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
 
   useEffect(() => {
     preloadPieceFonts();
@@ -64,7 +79,16 @@ export function Board({
   );
   const pieces = useMemo(() => trackPieces(game), [game]);
   const captured = useMemo(() => capturedPieces(game.history), [game.history]);
-  const lastMove = game.history.at(-1)?.move;
+  const advantage = useMemo(() => materialAdvantage(captured), [captured]);
+  const lastEntry = game.history.at(-1);
+  const lastMove = lastEntry?.move;
+  const justCapturedSquare = lastEntry?.captured && lastMove ? lastMove.to : null;
+  const justCapturedCenter = justCapturedSquare !== null ? squareToPoint(justCapturedSquare, flipped) : null;
+  const checkedKingSquare = !isOver && lastEntry?.check === true
+    ? position.board.findIndex((piece) => piece?.side === position.turn && piece.type === 'king')
+    : -1;
+  const resultKey = isOver && announcement ? `${game.initialFen}|${game.history.length}|${announcement}` : null;
+  const showResultCard = resultKey !== null && dismissedKey !== resultKey;
   const isActive = !isOver && controls.includes(position.turn);
 
   const canSelect = (square: number) => isActive && isPlayable(game, square);
@@ -210,7 +234,7 @@ export function Board({
 
   return (
     <div className="board-arena board-arena-xiangqi">
-      <CapturedTray captor={topCaptor} pieces={captured[topCaptor]} slot="top" />
+      <CapturedTray captor={topCaptor} pieces={captured[topCaptor]} advantage={advantage[topCaptor]} slot="top" />
       <div className="board-stage">
         <svg
           ref={svgRef}
@@ -228,11 +252,44 @@ export function Board({
           </g>
         )}
 
-        {lastMove &&
-          [lastMove.from, lastMove.to].map((square) => {
-            const { x, y } = squareToPoint(square, flipped);
-            return <path key={square} className="last-move" d={cornerBracketsPath(x, y, CELL * 0.88)} />;
-          })}
+        {lastMove && (
+          <g aria-hidden="true">
+            {[lastMove.from, lastMove.to].map((square) => {
+              const { x, y } = squareToPoint(square, flipped);
+              return <path key={square} className="last-move" d={cornerBracketsPath(x, y, CELL * 0.88)} />;
+            })}
+            <circle
+              className="last-move-origin"
+              cx={squareToPoint(lastMove.from, flipped).x}
+              cy={squareToPoint(lastMove.from, flipped).y}
+              r={CELL * 0.13}
+            />
+          </g>
+        )}
+
+        {hintSquares.map((sq) => {
+          const { x, y } = squareToPoint(sq, flipped);
+          return (
+            <circle
+              key={`hint-sq-${sq}`}
+              className="hint-suggestion"
+              cx={x}
+              cy={y}
+              r={PIECE_RADIUS + 5}
+              aria-hidden="true"
+            />
+          );
+        })}
+
+        {checkedKingSquare >= 0 && (
+          <circle
+            className="check-king-halo"
+            cx={squareToPoint(checkedKingSquare, flipped).x}
+            cy={squareToPoint(checkedKingSquare, flipped).y}
+            r={PIECE_RADIUS + 6}
+            aria-hidden="true"
+          />
+        )}
 
         {[...targets].filter((square) => square !== proposed).map((square) => {
           const { x, y } = squareToPoint(square, flipped);
@@ -330,18 +387,50 @@ export function Board({
             );
           })}
         </div>
-        {announcement && (
+        {(justCapturedCenter !== null || (!isOver && announcement)) && (
           <div className="board-fx-layer" aria-hidden="true">
-            <div
-              key={game.history.length}
-              className={isOver ? 'board-announcement announcement' : 'board-announcement announcement is-brief'}
-            >
-              {announcement}
+            {justCapturedCenter !== null && (
+              <div
+                key={`capture-burst-${game.history.length}`}
+                className="capture-burst"
+                style={{
+                  left: `${(justCapturedCenter.x / VIEW_WIDTH) * 100}%`,
+                  top: `${(justCapturedCenter.y / VIEW_HEIGHT) * 100}%`,
+                  width: `${((PIECE_RADIUS * 2) / VIEW_WIDTH) * 100}%`,
+                  height: `${((PIECE_RADIUS * 2) / VIEW_HEIGHT) * 100}%`,
+                }}
+              >
+                <span className="capture-ring" />
+                <span className="capture-ring-inner" />
+              </div>
+            )}
+            {!isOver && announcement && (
+              <div
+                key={game.history.length}
+                className="board-announcement announcement is-brief"
+              >
+                {announcement}
+              </div>
+            )}
+          </div>
+        )}
+        {showResultCard && (
+          <div className="match-result-overlay">
+            <div className="match-result-card">
+              <p className="match-result-title">{announcement}</p>
+              {resultDetail && <p className="match-result-detail">{resultDetail}</p>}
+              <button
+                type="button"
+                className="match-result-dismiss"
+                onClick={() => setDismissedKey(resultKey)}
+              >
+                查看棋盤
+              </button>
             </div>
           </div>
         )}
       </div>
-      <CapturedTray captor={bottomCaptor} pieces={captured[bottomCaptor]} slot="bottom" />
+      <CapturedTray captor={bottomCaptor} pieces={captured[bottomCaptor]} advantage={advantage[bottomCaptor]} slot="bottom" />
     </div>
   );
 }

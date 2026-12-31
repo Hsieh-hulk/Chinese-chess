@@ -102,4 +102,17 @@ describe('createCuePlayer', () => {
     expect(fake.createBufferSource).toHaveBeenCalledTimes(2);
     expect(fake.createBuffer.mock.calls.length).toBeGreaterThan(0);
   });
+
+  test.each([
+    ['win', 6, 1],
+    ['lose', 4, 1],
+    ['draw', 4, 1],
+    ['tick', 1, 1],
+  ] as const)('plays %s cue with expected oscillators and click bursts', (cue, tones, clicks) => {
+    const fake = createFakeAudioContext('running');
+    const player = createCuePlayer(() => fake.context);
+    player(cue);
+    expect(fake.createOscillator).toHaveBeenCalledTimes(tones);
+    expect(fake.createBufferSource).toHaveBeenCalledTimes(clicks);
+  });
 });

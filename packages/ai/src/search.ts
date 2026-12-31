@@ -6,7 +6,7 @@ const MATE = 100_000;
 /** Scores beyond this mean a forced win or loss. */
 const MATE_BOUND = MATE - 1_000;
 const MAX_PLY = 64;
-const NODES_PER_TIME_CHECK = 1_024;
+const NODES_PER_TIME_CHECK = 256;
 const TABLE_SIZE = 1 << 18;
 const NULL_MOVE_REDUCTION = 2;
 
@@ -81,15 +81,14 @@ export class Searcher {
   /** The given moves with their scores, best first, from the deepest search that was completed. */
   rank(moves: readonly number[], { depth, timeMs, margin }: SearchLimits): ScoredMove[] {
     let ranked: ScoredMove[] = moves.map((move) => ({ move, score: 0 }));
+    const endTime = performance.now() + timeMs;
     // The first pass always finishes, so there is an answer however little time there is.
     for (let current = 1; current <= depth; current++) {
-      this.#deadline = current === 1 ? Infinity : performance.now() + timeMs;
-      const startedAt = performance.now();
+      this.#deadline = current === 1 ? Infinity : endTime;
       const next = this.#rankAtDepth(ranked, current, margin);
       if (!next) break;
       ranked = next;
-      timeMs -= performance.now() - startedAt;
-      if (timeMs <= 0 || Math.abs(ranked[0]?.score ?? 0) > MATE_BOUND) break;
+      if (performance.now() >= endTime || Math.abs(ranked[0]?.score ?? 0) > MATE_BOUND) break;
     }
     return ranked;
   }
@@ -100,6 +99,7 @@ export class Searcher {
     let made = 0;
     try {
       for (const { move } of previous) {
+        if (this.#deadline !== Infinity && performance.now() > this.#deadline) throw new OutOfTime();
         this.#board.make(move);
         made = 1;
         // Later moves mostly just have to be shown to fall short of the best so far.

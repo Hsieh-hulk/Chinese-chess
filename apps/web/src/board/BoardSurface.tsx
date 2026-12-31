@@ -120,11 +120,11 @@ export const PieceDefs = memo(function PieceDefs() {
   return (
     <defs aria-hidden="true">
       <linearGradient id="board-wood" x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stopColor="#f2daaa" />
-        <stop offset="24%" stopColor="#ebd099" />
-        <stop offset="52%" stopColor="#e2c082" />
-        <stop offset="76%" stopColor="#edd29e" />
-        <stop offset="100%" stopColor="#e4c488" />
+        <stop className="board-stop-1" offset="0%" stopColor="#f2daaa" />
+        <stop className="board-stop-2" offset="24%" stopColor="#ebd099" />
+        <stop className="board-stop-3" offset="52%" stopColor="#e2c082" />
+        <stop className="board-stop-4" offset="76%" stopColor="#edd29e" />
+        <stop className="board-stop-5" offset="100%" stopColor="#e4c488" />
       </linearGradient>
       <pattern id="wood-grain-pattern" width="44" height="120" patternUnits="userSpaceOnUse">
         <path d="M7 0 C4 32, 11 78, 7 120" fill="none" stroke="#855825" strokeWidth="0.9" strokeOpacity="0.11" />
