@@ -1,6 +1,7 @@
 import type { Level } from '@xiangqi/ai';
 import type { DarkDeal, Side } from '@xiangqi/rules';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { preloadPieceFonts } from '../board/BoardSurface.tsx';
 import { Choice } from '../Choice.tsx';
 import { createDarkComputer, type DarkComputer } from '../computer/computer.ts';
 import { SEAT_NAMES } from '../labels.ts';
@@ -23,6 +24,10 @@ export function DarkComputerPage({ createComputer = createDarkComputer, createDe
   const [level, setLevel] = useState<Level>('easy');
   const [seat, setSeat] = useState<Side>('red');
   const [isStarted, setIsStarted] = useState(false);
+
+  useEffect(() => {
+    preloadPieceFonts();
+  }, []);
 
   if (isStarted) {
     const levelName = LEVELS.find((option) => option.value === level)!.label;

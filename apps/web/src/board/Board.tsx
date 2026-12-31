@@ -1,9 +1,10 @@
 import {
   formatSquare, isPlayable, legalMoves, pieceName, type Game, type Move, type Side,
 } from '@xiangqi/rules';
-import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { SIDE_NAMES } from '../labels.ts';
-import { BoardSurface, cornerBracketsPath, PieceDefs, WoodPiece } from './BoardSurface.tsx';
+import { BoardPiece, pieceTransform } from './BoardPiece.tsx';
+import { BoardSurface, cornerBracketsPath, PieceDefs, preloadPieceFonts } from './BoardSurface.tsx';
 import { capturedPieces } from './captured.ts';
 import { CapturedTray } from './CapturedTray.tsx';
 import {
@@ -44,8 +45,12 @@ export function Board({
 }: BoardProps) {
   const { position } = game;
   const svgRef = useRef<SVGSVGElement>(null);
-  const dragNodeRef = useRef<SVGGElement>(null);
+  const dragNodeRef = useRef<HTMLDivElement>(null);
   const [selection, setSelection] = useState<{ square: number; position: Game['position'] } | null>(null);
+
+  useEffect(() => {
+    preloadPieceFonts();
+  }, []);
 
   // A selection belongs to the position it was made in.
   const selected = selection?.position === position ? selection.square : null;
@@ -97,6 +102,7 @@ export function Board({
     touchLift: TOUCH_DRAG_LIFT,
     minY: DRAG_MIN_Y,
     dragNodeRef,
+    formatDragTransform: (point) => pieceTransform(point, CELL),
     // Picking the same piece up again may be the confirmation.
     onDragStart: (square) => {
       if (square !== selected) select(square);
@@ -108,10 +114,6 @@ export function Board({
       if (wasAlreadySelected) select(null);
     },
   });
-  // The held piece is drawn last, above the others.
-  const drawOrder = dragged
-    ? pieces.toSorted((a, b) => Number(a.square === dragged.from) - Number(b.square === dragged.from))
-    : pieces;
   const liftedSquare = selected ?? telegraphedSquare;
 
   const choose = (square: number) => {
@@ -209,13 +211,14 @@ export function Board({
   return (
     <div className="board-arena board-arena-xiangqi">
       <CapturedTray captor={topCaptor} pieces={captured[topCaptor]} slot="top" />
-      <svg
-        ref={svgRef}
-        className="board"
-        viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-        role="group"
-        aria-label="棋盤"
-      >
+      <div className="board-stage">
+        <svg
+          ref={svgRef}
+          className="board"
+          viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
+          role="group"
+          aria-label="棋盤"
+        >
         <PieceDefs />
         <BoardSurface />
         {!isOver && (
@@ -263,26 +266,6 @@ export function Board({
           />
         )}
 
-        {drawOrder.map(({ id, piece, square }) => {
-          const isDragged = dragged?.from === square;
-          const isProposed = square === selected && proposed !== null;
-          const { x, y } = isDragged
-            ? dragged.point
-            : squareToPoint(isProposed ? proposed : square, flipped);
-          const state = isDragged ? ' is-dragged' : isProposed ? ' is-proposed' : square === liftedSquare ? ' is-selected' : '';
-          return (
-            <g
-              key={id}
-              ref={isDragged ? dragNodeRef : undefined}
-              className={`piece piece-${piece.side}${state}`}
-              style={{ transform: `translate(${x}px, ${y}px)` }}
-              aria-hidden="true"
-            >
-              <WoodPiece radius={PIECE_RADIUS} glyph={pieceName(piece)} />
-            </g>
-          );
-        })}
-
         {[...targets].filter((square) => square !== proposed).map((square) => {
           const { x, y } = squareToPoint(square, flipped);
           return position.board[square] ? (
@@ -291,18 +274,6 @@ export function Board({
             <circle key={square} className="hint" cx={x} cy={y} r={CELL * 0.14} />
           );
         })}
-
-        {announcement && (
-          <text
-            key={game.history.length}
-            className={isOver ? 'river announcement' : 'river announcement is-brief'}
-            x={VIEW_WIDTH / 2}
-            y={RIVER_Y}
-            aria-hidden="true"
-          >
-            {announcement}
-          </text>
-        )}
 
         {position.board.map((_, square) => {
           const { x, y } = squareToPoint(square, flipped);
@@ -328,7 +299,48 @@ export function Board({
             />
           );
         })}
-      </svg>
+        </svg>
+        <div className="pieces-layer" aria-hidden="true">
+          {pieces.map(({ id, piece, square }) => {
+            const isDragged = dragged?.from === square;
+            const isProposed = square === selected && proposed !== null;
+            const point = isDragged
+              ? dragged.point
+              : squareToPoint(isProposed ? proposed : square, flipped);
+            const isLastMoved = lastMove?.to === square;
+            const state = [
+              isDragged ? 'is-dragged' : isProposed ? 'is-proposed' : square === liftedSquare ? 'is-selected' : '',
+              isLastMoved ? 'is-last-moved' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            return (
+              <div
+                key={id}
+                ref={isDragged ? dragNodeRef : undefined}
+                className={`piece piece-${piece.side}${state ? ` ${state}` : ''}`}
+                style={{
+                  width: `${(CELL / VIEW_WIDTH) * 100}%`,
+                  height: `${(CELL / VIEW_HEIGHT) * 100}%`,
+                  transform: pieceTransform(point, CELL),
+                }}
+              >
+                <BoardPiece glyph={pieceName(piece)} />
+              </div>
+            );
+          })}
+        </div>
+        {announcement && (
+          <div className="board-fx-layer" aria-hidden="true">
+            <div
+              key={game.history.length}
+              className={isOver ? 'board-announcement announcement' : 'board-announcement announcement is-brief'}
+            >
+              {announcement}
+            </div>
+          </div>
+        )}
+      </div>
       <CapturedTray captor={bottomCaptor} pieces={captured[bottomCaptor]} slot="bottom" />
     </div>
   );

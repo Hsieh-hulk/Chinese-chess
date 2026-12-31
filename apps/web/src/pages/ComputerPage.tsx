@@ -1,6 +1,7 @@
 import type { Level } from '@xiangqi/ai';
 import type { Side } from '@xiangqi/rules';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { preloadPieceFonts } from '../board/BoardSurface.tsx';
 import { Choice } from '../Choice.tsx';
 import { createComputer as createWorkerComputer, type Computer } from '../computer/computer.ts';
 import { LocalGame } from '../LocalGame.tsx';
@@ -23,6 +24,10 @@ export function ComputerPage({ createComputer = createWorkerComputer, playCue }:
   const [level, setLevel] = useState<Level>('easy');
   const [side, setSide] = useState<Side>('red');
   const [isStarted, setIsStarted] = useState(false);
+
+  useEffect(() => {
+    preloadPieceFonts();
+  }, []);
 
   if (isStarted) {
     const levelName = LEVELS.find((option) => option.value === level)!.label;

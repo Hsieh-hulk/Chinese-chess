@@ -17,6 +17,8 @@ const LOSING_AI_DEAL = parseDeal('NAABBRRNKCCPPPPPkaabbrrnnccppppp');
 /** Lets red capture a1=n from a0=K and black capture b1=N from b2=k for fast repetition cycles. */
 const REP_DEAL = parseDeal('KAABBRRCnNCPPPPPakabbrrNnccppppp');
 
+const originalFonts = Object.getOwnPropertyDescriptor(document, 'fonts');
+
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setInterval', 'clearInterval'] });
   localStorage.clear();
@@ -24,6 +26,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  if (originalFonts) Object.defineProperty(document, 'fonts', originalFonts);
+  else Reflect.deleteProperty(document, 'fonts');
   vi.useRealTimers();
 });
 
@@ -329,6 +333,53 @@ describe('on one device', () => {
     fireEvent.click(button('走到 a1，吃傌'));
     expect(playCue).toHaveBeenLastCalledWith('capture');
     expect(document.querySelector('.capture-burst')).toBeTruthy();
+  });
+
+  test('preloads all 14 piece glyphs via document.fonts.load on mount', () => {
+    const load = vi.fn(() => Promise.resolve([]));
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { load } });
+    start();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledWith('700 35px "LXGW WenKai TC"', '帥仕相俥傌炮兵將士象車馬包卒');
+  });
+
+  test('renders GPU html pieces and fx layers outside board svg with 2-sided 3D flip', () => {
+    start();
+    const svg = screen.getByRole('group', { name: '棋盤' });
+    const piecesLayer = document.querySelector('.pieces-layer');
+    expect(piecesLayer).toBeTruthy();
+    expect(svg.contains(piecesLayer)).toBe(false);
+    // All 32 hidden pieces keep their face-up side unmounted for DOM secrecy.
+    expect(piecesLayer!.querySelectorAll('.piece-hidden .piece-side-back')).toHaveLength(32);
+    expect(piecesLayer!.querySelectorAll('.piece-side-front')).toHaveLength(0);
+
+    // Flip b0=A (red), setting firstColor='red'.
+    flip('b0');
+    const fxLayer = document.querySelector('.board-fx-layer');
+    expect(fxLayer).toBeTruthy();
+    expect(svg.contains(fxLayer)).toBe(false);
+    const flipped = piecesLayer!.querySelector('.piece.is-just-flipped.is-flip-animating');
+    expect(flipped).toBeTruthy();
+    expect(flipped!.querySelector('.piece-flipper .piece-side-back')).toBeTruthy();
+    expect(flipped!.querySelector('.piece-flipper .piece-side-front')).toBeTruthy();
+    expect(fxLayer!.querySelector('.flip-ring')).toBeTruthy();
+
+    // Flip a0=K (red) on black's turn so red can select a0 immediately and cancel flip animation.
+    flip('a0');
+    expect(piecesLayer!.querySelector('.piece.is-just-flipped.is-flip-animating')).toBeTruthy();
+    fireEvent.click(button('紅方帥 a0'));
+    expect(piecesLayer!.querySelector('.piece.is-flip-animating')).toBeNull();
+    expect(piecesLayer!.querySelector('.piece.is-just-flipped .piece-side-front')).toBeTruthy();
+
+    // Move to capture a face-up piece and verify capture-burst renders inside board-fx-layer.
+    // b0=A (red), a0=K (red); flip 5 more squares so it is black's turn and black's king captures a1.
+    for (const square of ['a3', 'b1', 'a2', 'a1', 'c0']) flip(square);
+    fireEvent.click(button('黑方將 a2'));
+    fireEvent.click(button('走到 a1，吃傌'));
+    const nextFxLayer = document.querySelector('.board-fx-layer');
+    expect(nextFxLayer).toBeTruthy();
+    expect(svg.contains(nextFxLayer)).toBe(false);
+    expect(nextFxLayer!.querySelector('.capture-burst')).toBeTruthy();
   });
 
   test('maps horizontal 8x4 dark board coordinates accurately', () => {

@@ -115,7 +115,7 @@ export function useTurnCountdown({
     const deadline = Date.now() + seconds * 1000;
     const id = setInterval(() => {
       const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setTimer({ key: turnKey, left: remaining });
+      setTimer((prev) => (prev.key === turnKey && prev.left === remaining ? prev : { key: turnKey, left: remaining }));
       if (remaining === 0 && firedKeyRef.current !== turnKey) {
         firedKeyRef.current = turnKey;
         clearInterval(id);

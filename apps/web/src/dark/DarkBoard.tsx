@@ -2,8 +2,9 @@ import {
   colorOf, DARK_FILES, DARK_RANKS, DARK_SQUARES, darkRequests, formatDarkRequest, formatDarkSquare, opponentOf, pieceName,
   type DarkCell, type DarkGame, type DarkRequest, type Side,
 } from '@xiangqi/rules';
-import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { cornerBracketsPath, PieceDefs, WoodPiece, WoodSurface } from '../board/BoardSurface.tsx';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { BoardPiece, pieceTransform } from '../board/BoardPiece.tsx';
+import { cornerBracketsPath, PieceDefs, preloadPieceFonts, WoodSurface } from '../board/BoardSurface.tsx';
 import { capturedPieces } from '../board/captured.ts';
 import { CapturedTray } from '../board/CapturedTray.tsx';
 import { CELL, type Point } from '../board/geometry.ts';
@@ -22,6 +23,7 @@ const SNAP_FACTOR = 0.72;
 const ACTION_SNAP_FACTOR = 0.68;
 const TOUCH_DRAG_LIFT = 18;
 const DRAG_MIN_Y = MARGIN + CELL * 0.5;
+const BOARD_FRAME = { x: MARGIN, y: MARGIN, width: DARK_FILES * CELL, height: DARK_RANKS * CELL } as const;
 
 const lines = (count: number, start: number) => Array.from({ length: count + 1 }, (_, i) => start + i * CELL);
 
@@ -110,18 +112,31 @@ export function DarkBoard({
   const { position } = game;
 
   const svgRef = useRef<SVGSVGElement>(null);
-  const dragNodeRef = useRef<SVGGElement>(null);
+  const dragNodeRef = useRef<HTMLDivElement>(null);
   const [selection, setSelection] = useState<{ square: number; position: DarkGame['position'] } | null>(null);
   const [proposal, setProposal] = useState<{ request: DarkRequest; position: DarkGame['position'] } | null>(null);
   // Both belong to the position they were made in.
   const selected = selection?.position === position ? selection.square : null;
   const proposed = proposal?.position === position ? proposal.request : null;
 
+  useEffect(() => {
+    preloadPieceFonts();
+  }, []);
+
   const requests = useMemo(() => darkRequests(position), [position]);
   const pieces = useMemo(() => trackCells(game), [game]);
   const captured = useMemo(() => capturedPieces(game.history), [game.history]);
   const isActive = !isOver && controls.includes(position.turn);
   const color = colorOf(position, position.turn);
+  const blockedSquares = useMemo(
+    () =>
+      new Set(
+        position.board.flatMap((cell, square) =>
+          isActive && (cell === 'hidden' || (cell !== null && cell.side === color)) ? [square] : [],
+        ),
+      ),
+    [position, isActive, color],
+  );
   const targetsFor = (from: number | null) =>
     new Set(from === null ? [] : requests.flatMap((request) => (request.kind === 'move' && request.from === from ? [request.to] : [])));
   const targets = targetsFor(selected);
@@ -129,6 +144,7 @@ export function DarkBoard({
   const lastAction = lastEntry?.action;
   const lastSquares = !lastAction ? [] : lastAction.kind === 'flip' ? [lastAction.square] : [lastAction.from, lastAction.to];
   const justFlippedSquare = lastAction?.kind === 'flip' ? lastAction.square : null;
+  const lastMovedSquare = lastAction?.kind === 'move' ? lastAction.to : null;
   const justCapturedSquare = lastAction?.kind === 'move' && lastEntry?.captured ? lastAction.to : null;
   const ply = game.history.length;
 
@@ -139,11 +155,6 @@ export function DarkBoard({
     return isActive && cell !== null && cell !== 'hidden' && cell.side === color;
   };
   const isProposed = (request: DarkRequest) => proposed !== null && formatDarkRequest(proposed) === formatDarkRequest(request);
-  const blockedSquares = new Set(
-    position.board.flatMap((cell, square) =>
-      isActive && (cell === 'hidden' || (cell !== null && cell.side === color)) ? [square] : [],
-    ),
-  );
 
   const select = (square: number | null) => {
     setProposal(null);
@@ -180,6 +191,7 @@ export function DarkBoard({
     touchLift: TOUCH_DRAG_LIFT,
     minY: DRAG_MIN_Y,
     dragNodeRef,
+    formatDragTransform: (point) => pieceTransform(point, CELL),
     onDragStart: (square) => {
       if (square !== selected) select(square);
     },
@@ -282,30 +294,30 @@ export function DarkBoard({
     return isProposed({ kind: 'flip', square }) ? `確認翻開 ${formatDarkSquare(square)}` : describeCell(cell, square);
   };
 
-  const drawOrder = dragged
-    ? pieces.toSorted((a, b) => Number(a.square === dragged.from) - Number(b.square === dragged.from))
-    : pieces;
   const liftedSquare = selected ?? telegraphedSquare;
+  const justFlippedCenter = justFlippedSquare !== null ? centerOf(justFlippedSquare) : null;
+  const justCapturedCenter = justCapturedSquare !== null ? centerOf(justCapturedSquare) : null;
   const leftCaptor: Side = leftColor ?? bottomColor ?? 'red';
   const rightCaptor = opponentOf(leftCaptor);
 
   return (
     <div className="board-arena board-arena-dark">
       <CapturedTray captor={leftCaptor} pieces={captured[leftCaptor]} slot="left" />
-      <svg
-        ref={svgRef}
-        className="board"
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        role="group"
-        aria-label="棋盤"
-      >
-        <PieceDefs />
-        <WoodSurface
-          width={WIDTH}
-          height={HEIGHT}
-          grid={GRID}
-          frame={{ x: MARGIN, y: MARGIN, width: DARK_FILES * CELL, height: DARK_RANKS * CELL }}
-        />
+      <div className="board-stage">
+        <svg
+          ref={svgRef}
+          className="board"
+          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+          role="group"
+          aria-label="棋盤"
+        >
+          <PieceDefs />
+          <WoodSurface
+            width={WIDTH}
+            height={HEIGHT}
+            grid={GRID}
+            frame={BOARD_FRAME}
+          />
 
         {lastSquares.map((square) => {
           const { x, y } = centerOf(square);
@@ -349,61 +361,6 @@ export function DarkBoard({
           />
         )}
 
-        {drawOrder.map(({ id, cell, square }) => {
-          const isDragged = dragged?.from === square;
-          const isMoving = square === selected && proposed?.kind === 'move';
-          const basePoint = isDragged
-            ? dragged.point
-            : centerOf(isMoving ? proposed.to : square);
-          const isPending = isMoving || isProposed({ kind: 'flip', square });
-          const isJustFlipped = square === justFlippedSquare;
-          const state = [
-            isDragged ? 'is-dragged' : isPending ? 'is-proposed' : square === liftedSquare ? 'is-selected' : '',
-            isJustFlipped ? 'is-just-flipped' : '',
-          ]
-            .filter(Boolean)
-            .join(' ');
-          return (
-            <g
-              key={id}
-              ref={isDragged ? dragNodeRef : undefined}
-              className={`piece piece-${cell === 'hidden' ? 'hidden' : cell.side}${state ? ` ${state}` : ''}`}
-              style={{ transform: `translate(${basePoint.x}px, ${basePoint.y}px)` }}
-              aria-hidden="true"
-            >
-              <WoodPiece radius={PIECE_RADIUS} {...(cell !== 'hidden' && { glyph: pieceName(cell) })} />
-            </g>
-          );
-        })}
-
-        {justFlippedSquare !== null && (
-          <circle
-            key={`flip-ring-${ply}`}
-            className="flip-ring"
-            cx={centerOf(justFlippedSquare).x}
-            cy={centerOf(justFlippedSquare).y}
-            r={PIECE_RADIUS + 3}
-            aria-hidden="true"
-          />
-        )}
-
-        {justCapturedSquare !== null && (
-          <g key={`capture-burst-${ply}`} className="capture-burst" aria-hidden="true">
-            <circle
-              className="capture-ring"
-              cx={centerOf(justCapturedSquare).x}
-              cy={centerOf(justCapturedSquare).y}
-              r={PIECE_RADIUS}
-            />
-            <circle
-              className="capture-ring-inner"
-              cx={centerOf(justCapturedSquare).x}
-              cy={centerOf(justCapturedSquare).y}
-              r={PIECE_RADIUS * 0.68}
-            />
-          </g>
-        )}
-
         {[...targets].filter((square) => proposed?.kind !== 'move' || square !== proposed.to).map((square) => {
           const { x, y } = centerOf(square);
           return cellAt(square) ? (
@@ -412,10 +369,6 @@ export function DarkBoard({
             <circle key={square} className="hint" cx={x} cy={y} r={CELL * 0.15} />
           );
         })}
-
-        {announcement && (
-          <text className="river announcement" x={WIDTH / 2} y={HEIGHT / 2} aria-hidden="true">{announcement}</text>
-        )}
 
         {position.board.map((_, square) => {
           const { x, y } = centerOf(square);
@@ -441,7 +394,81 @@ export function DarkBoard({
             />
           );
         })}
-      </svg>
+        </svg>
+        <div className="pieces-layer" aria-hidden="true">
+          {pieces.map(({ id, cell, square }) => {
+            const isHidden = cell === 'hidden';
+            const isDragged = dragged?.from === square;
+            const isMoving = square === selected && proposed?.kind === 'move';
+            const basePoint = isDragged
+              ? dragged.point
+              : centerOf(isMoving ? proposed.to : square);
+            const isPending = isMoving || isProposed({ kind: 'flip', square });
+            const isJustFlipped = square === justFlippedSquare;
+            const isFlipAnimating = isJustFlipped && !isDragged && square !== liftedSquare;
+            const isLastMoved = square === lastMovedSquare;
+            const state = [
+              isDragged ? 'is-dragged' : isPending ? 'is-proposed' : square === liftedSquare ? 'is-selected' : '',
+              isJustFlipped ? 'is-just-flipped' : '',
+              isFlipAnimating ? 'is-flip-animating' : '',
+              isLastMoved ? 'is-last-moved' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            return (
+              <div
+                key={id}
+                ref={isDragged ? dragNodeRef : undefined}
+                className={`piece piece-${isHidden ? 'hidden' : cell.side}${state ? ` ${state}` : ''}`}
+                style={{
+                  width: `${(CELL / WIDTH) * 100}%`,
+                  height: `${(CELL / HEIGHT) * 100}%`,
+                  transform: pieceTransform(basePoint, CELL),
+                }}
+              >
+                <BoardPiece
+                  {...(!isHidden && { glyph: pieceName(cell) })}
+                  showBack={isHidden || isJustFlipped}
+                />
+              </div>
+            );
+          })}
+        </div>
+        {(justFlippedCenter !== null || justCapturedCenter !== null || announcement) && (
+          <div className="board-fx-layer" aria-hidden="true">
+            {justFlippedCenter !== null && (
+              <span
+                key={`flip-ring-${ply}`}
+                className="flip-ring"
+                style={{
+                  left: `${(justFlippedCenter.x / WIDTH) * 100}%`,
+                  top: `${(justFlippedCenter.y / HEIGHT) * 100}%`,
+                  width: `${(((PIECE_RADIUS + 3) * 2) / WIDTH) * 100}%`,
+                  height: `${(((PIECE_RADIUS + 3) * 2) / HEIGHT) * 100}%`,
+                }}
+              />
+            )}
+            {justCapturedCenter !== null && (
+              <div
+                key={`capture-burst-${ply}`}
+                className="capture-burst"
+                style={{
+                  left: `${(justCapturedCenter.x / WIDTH) * 100}%`,
+                  top: `${(justCapturedCenter.y / HEIGHT) * 100}%`,
+                  width: `${((PIECE_RADIUS * 2) / WIDTH) * 100}%`,
+                  height: `${((PIECE_RADIUS * 2) / HEIGHT) * 100}%`,
+                }}
+              >
+                <span className="capture-ring" />
+                <span className="capture-ring-inner" />
+              </div>
+            )}
+            {announcement && (
+              <div className="board-announcement announcement">{announcement}</div>
+            )}
+          </div>
+        )}
+      </div>
       <CapturedTray captor={rightCaptor} pieces={captured[rightCaptor]} slot="right" />
     </div>
   );

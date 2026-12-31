@@ -5,6 +5,7 @@ import { CELL, pointToSquare, squareToPoint, VIEW_HEIGHT, VIEW_WIDTH } from '../
 import { clientToSvgPoint, resolveActionableSquare, resolveTargetSquare } from '../src/board/touchTarget.ts';
 import { trackPieces } from '../src/board/trackPieces.ts';
 import { cornerBracketsPath, verticalGrainPaths } from '../src/board/BoardSurface.tsx';
+import { pieceTransform } from '../src/board/BoardPiece.tsx';
 import { cueFor } from '../src/sound/cues.ts';
 import { pointToDarkSquare } from '../src/dark/DarkBoard.tsx';
 
@@ -186,6 +187,14 @@ describe('pointToDarkSquare', () => {
     expect(pointToDarkSquare({ x: 5, y: 50 })).toBeNull();
     expect(pointToDarkSquare({ x: 12 + 8 * CELL, y: 50 })).toBeNull();
     expect(pointToDarkSquare({ x: 50, y: 12 + 4 * CELL })).toBeNull();
+  });
+});
+
+describe('pieceTransform', () => {
+  test('converts board center points into CELL-relative translate3d percentages', () => {
+    expect(pieceTransform({ x: CELL / 2, y: CELL / 2 }, CELL)).toBe('translate3d(0%, 0%, 0)');
+    expect(pieceTransform({ x: CELL * 1.5, y: CELL * 2.5 }, CELL)).toBe('translate3d(100%, 200%, 0)');
+    expect(pieceTransform({ x: 0, y: CELL }, CELL)).toBe('translate3d(-50%, 50%, 0)');
   });
 });
 

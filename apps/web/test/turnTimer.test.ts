@@ -1,6 +1,9 @@
+// @vitest-environment jsdom
 import { createDarkGame, createGame, parseDeal, playDark, replayGame, resolveDark, START_FEN, type DarkGame } from '@xiangqi/rules';
-import { describe, expect, test } from 'vitest';
-import { pickAutoDarkRequest, pickAutoXiangqiMove } from '../src/turnTimer.ts';
+import { act, cleanup, render } from '@testing-library/react';
+import { createElement } from 'react';
+import { describe, expect, test, vi } from 'vitest';
+import { pickAutoDarkRequest, pickAutoXiangqiMove, useTurnCountdown } from '../src/turnTimer.ts';
 
 const DEAL = parseDeal('KAABBRRNNCCPPPPPkaabbrrnnccppppp');
 
@@ -74,5 +77,32 @@ describe('pickAutoXiangqiMove', () => {
   test('returns a legal quiet move when no capture is available', () => {
     const move = pickAutoXiangqiMove(createGame(START_FEN), () => 0);
     expect(move).not.toBeNull();
+  });
+});
+
+describe('useTurnCountdown', () => {
+  test('does not re-render while the displayed whole second is unchanged', () => {
+    vi.useFakeTimers();
+    try {
+      const renders = vi.fn();
+      function Probe() {
+        const seconds = useTurnCountdown({ enabled: true, turnKey: '0-0', seconds: 20, onTimeout: vi.fn() });
+        renders(seconds);
+        return createElement('span', null, seconds);
+      }
+      render(createElement(Probe));
+      expect(renders).toHaveBeenCalledTimes(1);
+      expect(renders).toHaveBeenLastCalledWith(20);
+
+      act(() => void vi.advanceTimersByTime(800));
+      expect(renders).toHaveBeenCalledTimes(1);
+
+      act(() => void vi.advanceTimersByTime(200));
+      expect(renders).toHaveBeenCalledTimes(2);
+      expect(renders).toHaveBeenLastCalledWith(19);
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
   });
 });

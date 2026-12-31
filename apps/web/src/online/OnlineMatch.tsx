@@ -108,12 +108,20 @@ export function OnlineMatch({ connection, client, state, room, playCue }: Online
         <header className="dark-hud">
           <OnlinePlayer room={room} you={you} side={bottomSide} color={colorIn(played, bottomSide)} serverNow={serverNow} align="left" />
           <div className={isMedallionUrgent ? 'turn-medallion is-urgent' : 'turn-medallion'}>
-            <span className={isLeftTurn ? 'turn-arrow is-active' : 'turn-arrow'} aria-hidden="true">◀</span>
+            <span className={isLeftTurn ? 'turn-arrow is-active' : 'turn-arrow'} aria-hidden="true">
+              <svg className="turn-arrow-icon" viewBox="0 0 12 14" aria-hidden="true">
+                <path d="M10 1L2 7l8 6z" fill="currentColor" />
+              </svg>
+            </span>
             <div className="turn-shield">
               <span className="turn-label">{isOver ? '終局' : reading.phase === 'byoyomi' ? '讀秒' : '倒數'}</span>
               <span className="turn-seconds" role="timer" aria-label="剩餘秒數">{isOver ? '0' : activeSeconds}</span>
             </div>
-            <span className={isRightTurn ? 'turn-arrow is-active' : 'turn-arrow'} aria-hidden="true">▶</span>
+            <span className={isRightTurn ? 'turn-arrow is-active' : 'turn-arrow'} aria-hidden="true">
+              <svg className="turn-arrow-icon" viewBox="0 0 12 14" aria-hidden="true">
+                <path d="M2 1l8 6-8 6z" fill="currentColor" />
+              </svg>
+            </span>
           </div>
           <OnlinePlayer room={room} you={you} side={topSide} color={colorIn(played, topSide)} serverNow={serverNow} align="right" />
         </header>

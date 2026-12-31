@@ -234,12 +234,20 @@ export function DarkLocalGame({ playCue, opponent, createDeal: deal = shuffledDe
       <header className="dark-hud">
         {player(bottomSeat, 'left')}
         <div className={isLow ? 'turn-medallion is-urgent' : 'turn-medallion'}>
-          <span className={isLeftTurn ? 'turn-arrow is-active' : 'turn-arrow'} aria-hidden="true">◀</span>
+          <span className={isLeftTurn ? 'turn-arrow is-active' : 'turn-arrow'} aria-hidden="true">
+            <svg className="turn-arrow-icon" viewBox="0 0 12 14" aria-hidden="true">
+              <path d="M10 1L2 7l8 6z" fill="currentColor" />
+            </svg>
+          </span>
           <div className="turn-shield">
             <span className="turn-label">{isOver ? '終局' : '倒數'}</span>
             <span className="turn-seconds" role="timer" aria-label="剩餘秒數">{isOver ? '0' : secondsLeft}</span>
           </div>
-          <span className={isRightTurn ? 'turn-arrow is-active' : 'turn-arrow'} aria-hidden="true">▶</span>
+          <span className={isRightTurn ? 'turn-arrow is-active' : 'turn-arrow'} aria-hidden="true">
+            <svg className="turn-arrow-icon" viewBox="0 0 12 14" aria-hidden="true">
+              <path d="M2 1l8 6-8 6z" fill="currentColor" />
+            </svg>
+          </span>
         </div>
         {player(topSeat, 'right')}
       </header>

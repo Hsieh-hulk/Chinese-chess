@@ -32,7 +32,8 @@ interface PieceDragOptions {
   readonly canDrag: (square: number) => boolean;
   readonly touchLift?: number;
   readonly minY?: number;
-  readonly dragNodeRef?: RefObject<SVGGElement | null>;
+  readonly dragNodeRef?: RefObject<HTMLElement | SVGElement | null>;
+  readonly formatDragTransform?: (point: Point) => string;
   readonly onDragStart: (from: number) => void;
   readonly onDrop: (from: number, to: number | null) => void;
   readonly onTapRelease?: (square: number, wasAlreadySelected: boolean) => void;
@@ -40,6 +41,12 @@ interface PieceDragOptions {
 
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 const TOUCH_SUPPRESS_MS = 350;
+const defaultDragTransform = (point: Point): string => `translate3d(${point.x}px, ${point.y}px, 0)`;
+
+function latestPointerCoords(event: PointerEvent): { clientX: number; clientY: number } {
+  const coalesced = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : undefined;
+  return coalesced && coalesced.length > 0 ? coalesced[coalesced.length - 1]! : event;
+}
 
 /**
  * Drags pieces with mouse, pen or touch. The press lives in a ref and is read together with the
@@ -55,6 +62,7 @@ export function usePieceDrag({
   touchLift = 0,
   minY = 0,
   dragNodeRef,
+  formatDragTransform = defaultDragTransform,
   onDragStart,
   onDrop,
   onTapRelease,
@@ -62,6 +70,7 @@ export function usePieceDrag({
   const press = useRef<Press | null>(null);
   const isDragging = useRef(false);
   const lastTargetRef = useRef<number | null>(null);
+  const lastRawPointRef = useRef<Point | null>(null);
   const suppressClickRef = useRef(false);
   const suppressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [dragged, setDragged] = useState<DragState | null>(null);
@@ -121,6 +130,7 @@ export function usePieceDrag({
     press.current = null;
     isDragging.current = false;
     lastTargetRef.current = null;
+    lastRawPointRef.current = null;
     setDragged(null);
   };
 
@@ -128,7 +138,8 @@ export function usePieceDrag({
     const active = press.current;
     if (!active || event.pointerId !== active.pointerId) return;
     if (event.buttons === 0) return reset();
-    const rawPoint = toBoardPoint(event, active.bounds);
+    const coords = latestPointerCoords(event);
+    const rawPoint = toBoardPoint(coords, active.bounds);
     const lifted = applyLift(rawPoint, active.isTouch);
     if (!isDragging.current) {
       if (distance(rawPoint, active.start) <= active.threshold) return;
@@ -136,12 +147,17 @@ export function usePieceDrag({
       onDragStart(active.from);
       const nextTarget = resolveTarget(active.from, lifted);
       lastTargetRef.current = nextTarget;
+      lastRawPointRef.current = { x: coords.clientX, y: coords.clientY };
       setDragged({ from: active.from, point: lifted, target: nextTarget, isTouch: active.isTouch });
       return;
     }
     const nextTarget = resolveTarget(active.from, lifted);
     if (dragNodeRef?.current) {
-      dragNodeRef.current.style.transform = `translate(${lifted.x}px, ${lifted.y}px)`;
+      const prev = lastRawPointRef.current;
+      if (!prev || prev.x !== coords.clientX || prev.y !== coords.clientY) {
+        lastRawPointRef.current = { x: coords.clientX, y: coords.clientY };
+        dragNodeRef.current.style.transform = formatDragTransform(lifted);
+      }
       if (nextTarget !== lastTargetRef.current) {
         lastTargetRef.current = nextTarget;
         setDragged({ from: active.from, point: lifted, target: nextTarget, isTouch: active.isTouch });
@@ -149,7 +165,19 @@ export function usePieceDrag({
       return;
     }
     lastTargetRef.current = nextTarget;
+    lastRawPointRef.current = { x: coords.clientX, y: coords.clientY };
     setDragged({ from: active.from, point: lifted, target: nextTarget, isTouch: active.isTouch });
+  });
+
+  const handleRawUpdate = useEffectEvent((event: PointerEvent) => {
+    const active = press.current;
+    if (!active || !isDragging.current || !dragNodeRef?.current || event.pointerId !== active.pointerId) return;
+    const coords = latestPointerCoords(event);
+    const prev = lastRawPointRef.current;
+    if (prev && prev.x === coords.clientX && prev.y === coords.clientY) return;
+    lastRawPointRef.current = { x: coords.clientX, y: coords.clientY };
+    const lifted = applyLift(toBoardPoint(coords, active.bounds), active.isTouch);
+    dragNodeRef.current.style.transform = formatDragTransform(lifted);
   });
 
   const handleUp = useEffectEvent((event: PointerEvent) => {
@@ -180,13 +208,17 @@ export function usePieceDrag({
 
   useEffect(() => {
     const move = (event: PointerEvent) => handleMove(event);
+    const rawUpdate = (event: Event) => handleRawUpdate(event as PointerEvent);
     const up = (event: PointerEvent) => handleUp(event);
     const cancel = (event: PointerEvent) => handleCancel(event);
+    const supportsRaw = 'onpointerrawupdate' in window;
     window.addEventListener('pointermove', move);
+    if (supportsRaw) window.addEventListener('pointerrawupdate', rawUpdate);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', cancel);
     return () => {
       window.removeEventListener('pointermove', move);
+      if (supportsRaw) window.removeEventListener('pointerrawupdate', rawUpdate);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', cancel);
       if (suppressTimerRef.current !== null) clearTimeout(suppressTimerRef.current);

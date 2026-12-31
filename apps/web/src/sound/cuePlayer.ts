@@ -81,7 +81,34 @@ const CUES: Readonly<Record<Cue, CueRecipe>> = {
   },
 };
 
+const UNIQUE_CLICK_DURATIONS = [...new Set(
+  Object.values(CUES).flatMap((recipe) => recipe.clicks?.map((click) => click.duration) ?? []),
+)];
+
 const SILENCE = 0.0001;
+
+export type CuePlayer = ((cue: Cue) => void) & { readonly warmUp: () => void };
+
+function ensureNoiseBuffer(context: AudioContext, duration: number, cache: Map<number, AudioBuffer>): AudioBuffer {
+  let buffer = cache.get(duration);
+  if (!buffer) {
+    const sampleRate = context.sampleRate || 44100;
+    const length = Math.max(1, Math.floor(sampleRate * duration));
+    buffer = context.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      const envelope = 1 - i / length;
+      data[i] = (Math.random() * 2 - 1) * envelope * envelope;
+    }
+    cache.set(duration, buffer);
+  }
+  return buffer;
+}
+
+function prewarmNoiseBuffers(context: AudioContext, cache: Map<number, AudioBuffer>): void {
+  if (typeof context.createBuffer !== 'function') return;
+  for (const duration of UNIQUE_CLICK_DURATIONS) ensureNoiseBuffer(context, duration, cache);
+}
 
 function playTone(context: AudioContext, tone: Tone): void {
   const start = context.currentTime + (tone.delay ?? 0);
@@ -107,18 +134,7 @@ function playClick(context: AudioContext, click: ClickBurst, cache: Map<number, 
   ) {
     return;
   }
-  let buffer = cache.get(click.duration);
-  if (!buffer) {
-    const sampleRate = context.sampleRate || 44100;
-    const length = Math.max(1, Math.floor(sampleRate * click.duration));
-    buffer = context.createBuffer(1, length, sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i++) {
-      const envelope = 1 - i / length;
-      data[i] = (Math.random() * 2 - 1) * envelope * envelope;
-    }
-    cache.set(click.duration, buffer);
-  }
+  const buffer = ensureNoiseBuffer(context, click.duration, cache);
   const source = context.createBufferSource();
   source.buffer = buffer;
   const filter = context.createBiquadFilter();
@@ -133,23 +149,29 @@ function playClick(context: AudioContext, click: ClickBurst, cache: Map<number, 
   source.start(start);
 }
 
-/** The audio context is created on first use, since browsers only allow it after a gesture. */
-export function createCuePlayer(createContext: () => AudioContext = () => new AudioContext()) {
+/** The audio context is created on first use or warmUp, since browsers only allow it after a gesture. */
+export function createCuePlayer(createContext: () => AudioContext = () => new AudioContext()): CuePlayer {
   let context: AudioContext | null = null;
   let noiseCache = new Map<number, AudioBuffer>();
-  return (cue: Cue): void => {
+  const ensureContext = (): AudioContext => {
     const nextContext = context ?? createContext();
     if (nextContext !== context) {
       context = nextContext;
       noiseCache = new Map();
+      prewarmNoiseBuffers(context, noiseCache);
     }
     if (context.state === 'suspended') {
       context.resume().catch((error: unknown) => console.warn('Sound is unavailable', error));
     }
+    return context;
+  };
+  const play = (cue: Cue): void => {
+    const activeContext = ensureContext();
     const recipe = CUES[cue];
-    for (const tone of recipe.tones) playTone(context, tone);
+    for (const tone of recipe.tones) playTone(activeContext, tone);
     if (recipe.clicks) {
-      for (const click of recipe.clicks) playClick(context, click, noiseCache);
+      for (const click of recipe.clicks) playClick(activeContext, click, noiseCache);
     }
   };
+  return Object.assign(play, { warmUp: () => { ensureContext(); } });
 }

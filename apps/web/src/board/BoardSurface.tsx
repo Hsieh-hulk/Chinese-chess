@@ -96,6 +96,24 @@ function gridPath(): string {
 
 const GRID = gridPath();
 const SLAB_RADIUS = 8;
+const PIECE_GLYPHS = '帥仕相俥傌炮兵將士象車馬包卒';
+const preloadedFonts = new WeakSet<FontFaceSet>();
+
+const XIANGQI_FRAME = {
+  x: columnX(0) - 5,
+  y: rowY(0) - 5,
+  width: columnX(FILES - 1) - columnX(0) + 10,
+  height: rowY(RANKS - 1) - rowY(0) + 10,
+} as const;
+
+/** Loads all piece-glyph subsets ahead of the first flip so fonts never download mid-animation. */
+export function preloadPieceFonts(): void {
+  if (typeof document === 'undefined' || !('fonts' in document)) return;
+  const fonts = document.fonts;
+  if (!fonts || typeof fonts.load !== 'function' || preloadedFonts.has(fonts)) return;
+  preloadedFonts.add(fonts);
+  fonts.load('700 35px "LXGW WenKai TC"', PIECE_GLYPHS).catch(() => {});
+}
 
 /** Shared SVG gradients, procedural vertical wood filter, and fine grain pattern. */
 export const PieceDefs = memo(function PieceDefs() {
@@ -114,64 +132,7 @@ export const PieceDefs = memo(function PieceDefs() {
         <path d="M30 0 C27 36, 34 86, 30 120" fill="none" stroke="#855825" strokeWidth="0.85" strokeOpacity="0.12" />
         <path d="M39 0 C42 44, 36 80, 39 120" fill="none" stroke="#855825" strokeWidth="1" strokeOpacity="0.08" />
       </pattern>
-      <radialGradient id="piece-wood-face" cx="34%" cy="26%" r="74%">
-        <stop offset="0%" stopColor="#fff7e6" />
-        <stop offset="56%" stopColor="#f2daa8" />
-        <stop offset="100%" stopColor="#c8944a" />
-      </radialGradient>
-      <radialGradient id="piece-wood-inner" cx="36%" cy="28%" r="70%">
-        <stop offset="0%" stopColor="#fff3d9" />
-        <stop offset="64%" stopColor="#eed29a" />
-        <stop offset="100%" stopColor="#d8aa62" />
-      </radialGradient>
-      <radialGradient id="piece-wood-back" cx="34%" cy="26%" r="74%">
-        <stop offset="0%" stopColor="#4f7c58" />
-        <stop offset="58%" stopColor="#2f5638" />
-        <stop offset="100%" stopColor="#1b3622" />
-      </radialGradient>
-      <radialGradient id="piece-wood-back-inner" cx="36%" cy="28%" r="70%">
-        <stop offset="0%" stopColor="#3e6a47" />
-        <stop offset="62%" stopColor="#284c31" />
-        <stop offset="100%" stopColor="#1c3823" />
-      </radialGradient>
     </defs>
-  );
-});
-
-interface WoodPieceProps {
-  readonly radius: number;
-  readonly glyph?: string;
-}
-
-/** Turned 3D wooden piece with tangible rim thickness, carved groove, and grounded contact shadow. */
-export const WoodPiece = memo(function WoodPiece({ radius, glyph }: WoodPieceProps) {
-  const star = radius * 0.34;
-  const square = star * 0.72;
-  return (
-    <g className="piece-visual">
-      <circle className="piece-shadow" r={radius} cx={1.6} cy={4.6} />
-      <circle className="piece-rim" r={radius} cy={2.6} />
-      <circle className="piece-body" r={radius} />
-      <circle className="piece-bevel" r={radius - 1.8} />
-      <circle className="piece-groove" r={radius * 0.83} />
-      <circle className="piece-groove-highlight" r={radius * 0.79} />
-      {glyph !== undefined ? (
-        <>
-          <circle className="piece-face" r={radius * 0.77} />
-          <text className="piece-glyph">{glyph}</text>
-        </>
-      ) : (
-        <>
-          <circle className="piece-back-face" r={radius * 0.77} />
-          <circle className="piece-back-medallion" r={radius * 0.48} />
-          <path
-            className="piece-back-emblem"
-            d={`M${-square} ${-square}H${square}V${square}H${-square}Z M0 ${-star}L${star} 0L0 ${star}L${-star} 0Z`}
-          />
-          <circle className="piece-back-dot" r={radius * 0.09} />
-        </>
-      )}
-    </g>
   );
 });
 
@@ -248,16 +209,13 @@ export const WoodSurface = memo(function WoodSurface({ width, height, grid, fram
   );
 });
 
-export const BoardSurface = () => (
-  <WoodSurface
-    width={VIEW_WIDTH}
-    height={VIEW_HEIGHT}
-    grid={GRID}
-    frame={{
-      x: columnX(0) - 5,
-      y: rowY(0) - 5,
-      width: columnX(FILES - 1) - columnX(0) + 10,
-      height: rowY(RANKS - 1) - rowY(0) + 10,
-    }}
-  />
-);
+export const BoardSurface = memo(function BoardSurface() {
+  return (
+    <WoodSurface
+      width={VIEW_WIDTH}
+      height={VIEW_HEIGHT}
+      grid={GRID}
+      frame={XIANGQI_FRAME}
+    />
+  );
+});

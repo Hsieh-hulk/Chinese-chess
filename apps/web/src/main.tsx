@@ -13,6 +13,19 @@ if (!root) throw new Error('Missing #root element');
 const connection = createConnection();
 const playCue = createCuePlayer();
 
+const warmUpAudio = () => {
+  window.removeEventListener('click', warmUpAudio, true);
+  window.removeEventListener('keydown', warmUpAudio, true);
+  try {
+    if (localStorage.getItem('xiangqi-muted') === '1') return;
+  } catch {
+    // Proceed when storage is unavailable.
+  }
+  playCue.warmUp();
+};
+window.addEventListener('click', warmUpAudio, { capture: true, passive: true });
+window.addEventListener('keydown', warmUpAudio, { capture: true, passive: true });
+
 createRoot(root).render(
   <StrictMode>
     <ErrorBoundary>
